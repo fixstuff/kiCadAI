@@ -1956,11 +1956,22 @@ HANDLER_RESULT<types::RunJobResponse> API_HANDLER_PCB::handleRunBoardJobExportRe
     job.m_antiAlias = aCtx.Request.anti_alias();
     job.m_postProcess = aCtx.Request.post_process();
 
-    job.m_lightTopIntensity = UnpackVector3D( aCtx.Request.light_top_intensity() );
-    job.m_lightBottomIntensity = UnpackVector3D( aCtx.Request.light_bottom_intensity() );
-    job.m_lightCameraIntensity = UnpackVector3D( aCtx.Request.light_camera_intensity() );
-    job.m_lightSideIntensity = UnpackVector3D( aCtx.Request.light_side_intensity() );
-    job.m_lightSideElevation = aCtx.Request.light_side_elevation();
+    // Light fields are optional; leave the job's defaults in place when a
+    // client doesn't send them, rather than turning the lights off.
+    if( aCtx.Request.has_light_top_intensity() )
+        job.m_lightTopIntensity = UnpackVector3D( aCtx.Request.light_top_intensity() );
+
+    if( aCtx.Request.has_light_bottom_intensity() )
+        job.m_lightBottomIntensity = UnpackVector3D( aCtx.Request.light_bottom_intensity() );
+
+    if( aCtx.Request.has_light_camera_intensity() )
+        job.m_lightCameraIntensity = UnpackVector3D( aCtx.Request.light_camera_intensity() );
+
+    if( aCtx.Request.has_light_side_intensity() )
+        job.m_lightSideIntensity = UnpackVector3D( aCtx.Request.light_side_intensity() );
+
+    if( aCtx.Request.light_side_elevation() != 0 )
+        job.m_lightSideElevation = aCtx.Request.light_side_elevation();
 
     return ExecuteBoardJob( pcbContext(), job );
 }
