@@ -92,6 +92,7 @@ PCB_TEXT& PCB_TEXT::operator=( const PCB_TEXT& aOther )
 
     BOARD_ITEM::operator=( aOther );
     EDA_TEXT::operator=( aOther );
+    m_libTextAngle = aOther.m_libTextAngle;
     m_knockout_cache.reset();
 
     return *this;

@@ -256,6 +256,11 @@ bool EDA_TEXT::Deserialize( const google::protobuf::Any& aContainer, const EDA_I
                 FromProtoEnum<GR_TEXT_V_ALIGN_T, types::VerticalAlignment>( text.attributes().vertical_alignment() );
 
         SetAttributes( attrs );
+
+        // Subclasses may store a derived angle representation (e.g. PCB_TEXT's
+        // m_libTextAngle) that only their SetTextAngle() override keeps in sync,
+        // so the angle must also be routed through the virtual setter.
+        SetTextAngle( attrs.m_Angle );
     }
 
     return true;
