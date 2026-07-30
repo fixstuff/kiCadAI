@@ -168,24 +168,39 @@ KICOMMON_API int UnpackDistance( const types::Distance& aInput, const EDA_IU_SCA
 
 KICOMMON_API void PackPolyLine( types::PolyLine& aOutput, const SHAPE_LINE_CHAIN& aSlc, const EDA_IU_SCALE& aScale )
 {
-    for( int vertex = 0; vertex < aSlc.PointCount(); vertex = aSlc.NextShape( vertex ) )
-    {
-        if( vertex < 0 )
-            break;
+    // NB: do not drive this loop with NextShape().  On an open chain it returns -1 at the
+    // second-to-last vertex ("we don't want to wrap around"), which silently drops the final
+    // point of every open polyline.
+    int vertex = 0;
 
+    while( vertex < aSlc.PointCount() )
+    {
         if( aSlc.IsArcStart( vertex ) )
         {
+            const ssize_t arcIndex = aSlc.ArcIndex( vertex );
+
             types::PolyLineNode* node = aOutput.mutable_nodes()->Add();
-            const SHAPE_ARC& arc = aSlc.Arc( aSlc.ArcIndex( vertex ) );
+            const SHAPE_ARC& arc = aSlc.Arc( arcIndex );
             PackVector2( *node->mutable_arc()->mutable_start(), arc.GetP0(), aScale );
             PackVector2( *node->mutable_arc()->mutable_mid(), arc.GetArcMid(), aScale );
             PackVector2( *node->mutable_arc()->mutable_end(), arc.GetP1(), aScale );
+
+            // The arc node carries the whole arc, so skip the vertices it interpolates.
+            do
+            {
+                ++vertex;
+            } while( vertex < aSlc.PointCount() && aSlc.ArcIndex( vertex ) == arcIndex );
+
+            continue;
         }
-        else if( !aSlc.IsPtOnArc( vertex ) )
+
+        if( !aSlc.IsPtOnArc( vertex ) )
         {
             types::PolyLineNode* node = aOutput.mutable_nodes()->Add();
             PackVector2( *node->mutable_point(), aSlc.CPoint( vertex ), aScale );
         }
+
+        ++vertex;
     }
 
     aOutput.set_closed( aSlc.IsClosed() );
