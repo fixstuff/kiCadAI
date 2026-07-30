@@ -315,6 +315,18 @@ void FOOTPRINT::Serialize( google::protobuf::Any &aContainer ) const
     footprint.set_locked( IsLocked() ? kiapi::common::types::LockedState::LS_LOCKED
                                      : kiapi::common::types::LockedState::LS_UNLOCKED );
 
+    // Fields and definition items serialize through board-frame accessors, which
+    // apply the parent transform.  The message carries the library (untransformed)
+    // form plus the instance placement above, so park the footprint at the identity
+    // placement while packing children, and restore it afterwards.  Scale is not
+    // representable in the message and stays baked into the emitted coordinates.
+    FOOTPRINT* self = const_cast<FOOTPRINT*>( this );
+    const VECTOR2I  boardPos = GetPosition();
+    const EDA_ANGLE boardOrient = GetOrientation();
+
+    self->SetPosition( VECTOR2I( 0, 0 ) );
+    self->SetOrientation( ANGLE_0 );
+
     google::protobuf::Any buf;
     GetField( FIELD_T::REFERENCE )->Serialize( buf );
     buf.UnpackTo( footprint.mutable_reference_field() );
@@ -430,6 +442,9 @@ void FOOTPRINT::Serialize( google::protobuf::Any &aContainer ) const
         itemMsg->PackFrom( modelMsg );
     }
 
+    self->SetPosition( boardPos );
+    self->SetOrientation( boardOrient );
+
     kiapi::common::PackSheetPath( *footprint.mutable_symbol_path(), m_path );
 
     footprint.set_symbol_sheet_name( m_sheetname.ToUTF8() );
@@ -449,10 +464,15 @@ bool FOOTPRINT::Deserialize( const google::protobuf::Any &aContainer )
         return false;
 
     SetUuidDirect( KIID( footprint.id().value() ) );
-    SetPosition( VECTOR2I( footprint.position().x_nm(), footprint.position().y_nm() ) );
-    SetOrientationDegrees( footprint.orientation().value_degrees() );
     SetLayer( FromProtoEnum<PCB_LAYER_ID, types::BoardLayer>( footprint.layer() ) );
     SetLocked( footprint.locked() == kiapi::common::types::LockedState::LS_LOCKED );
+
+    // Fields and definition items arrive in the library frame; deserialize them
+    // with the footprint parked at the identity placement so their board-frame
+    // setters store them verbatim.  The instance placement is applied at the end,
+    // rebaking every child through the final transform exactly once.
+    SetPosition( VECTOR2I( 0, 0 ) );
+    SetOrientation( ANGLE_0 );
 
     google::protobuf::Any buf;
     types::Field mandatoryField;
@@ -650,6 +670,9 @@ bool FOOTPRINT::Deserialize( const google::protobuf::Any &aContainer )
         if( item && item->Deserialize( itemMsg ) )
             Add( item.release(), ADD_MODE::APPEND );
     }
+
+    SetPosition( VECTOR2I( footprint.position().x_nm(), footprint.position().y_nm() ) );
+    SetOrientationDegrees( footprint.orientation().value_degrees() );
 
     return true;
 }

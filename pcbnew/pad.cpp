@@ -444,7 +444,9 @@ bool PAD::Deserialize( const google::protobuf::Any &aContainer )
 
     google::protobuf::Any padStackWrapper;
     padStackWrapper.PackFrom( pad.pad_stack() );
-    m_padStack.Deserialize( padStackWrapper );
+
+    if( !m_padStack.Deserialize( padStackWrapper ) )
+        return false;
 
     SetLayer( m_padStack.StartLayer() );
 
