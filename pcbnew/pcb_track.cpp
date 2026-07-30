@@ -500,6 +500,7 @@ void PCB_VIA::Serialize( google::protobuf::Any &aContainer ) const
     via.set_type( ToProtoEnum<VIATYPE, kiapi::board::types::ViaType>( GetViaType() ) );
     via.set_locked( IsLocked() ? kiapi::common::types::LockedState::LS_LOCKED
                                : kiapi::common::types::LockedState::LS_UNLOCKED );
+    via.set_is_free( GetIsFree() );
     PackNet( via.mutable_net() );
 
     aContainer.PackFrom( via );
@@ -529,6 +530,7 @@ bool PCB_VIA::Deserialize( const google::protobuf::Any &aContainer )
     SetViaType( FromProtoEnum<VIATYPE>( via.type() ) );
     UnpackNet( via.net() );
     SetLocked( via.locked() == kiapi::common::types::LockedState::LS_LOCKED );
+    SetIsFree( via.is_free() );
 
     return true;
 }

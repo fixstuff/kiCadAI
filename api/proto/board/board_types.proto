@@ -493,6 +493,10 @@ message Via
   Net net = 5;
 
   ViaType type = 6;
+
+  // "Free" vias do not have their net updated automatically by connectivity.
+  // Since: 11.0.0
+  bool is_free = 7;
 }
 
 message BoardGraphicShape
