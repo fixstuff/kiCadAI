@@ -155,6 +155,17 @@ message Track
   Net                            net    = 7;
 }
 
+// A zero-dimensional point, used as a construction or reference marker.
+// Since: 11.0.0
+message BoardPoint
+{
+  kiapi.common.types.KIID        id       = 1;
+  kiapi.common.types.Vector2     position = 2;
+  kiapi.common.types.Distance    size     = 3;
+  kiapi.common.types.LockedState locked   = 4;
+  BoardLayer                     layer    = 5;
+}
+
 // Represents an arc track (not a PCB_SHAPE in arc shape)
 // Arc tracks in KiCad store start, midpoint, and end.
 // All other values (center point, angles, etc) are inferred.

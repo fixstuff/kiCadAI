@@ -21,6 +21,9 @@
  */
 #include "pcb_point.h"
 
+#include <api/api_enums.h>
+#include <api/api_utils.h>
+#include <api/board/board_types.pb.h>
 #include <base_units.h>
 #include <bitmaps.h>
 #include <board.h>
@@ -265,6 +268,39 @@ bool PCB_POINT::operator==( const BOARD_ITEM& aBoardItem ) const
 bool PCB_POINT::operator==( const PCB_POINT& aOther ) const
 {
     return GetPosition() == aOther.GetPosition() && m_size == aOther.m_size;
+}
+
+
+void PCB_POINT::Serialize( google::protobuf::Any &aContainer ) const
+{
+    kiapi::board::types::BoardPoint point;
+
+    point.mutable_id()->set_value( m_Uuid.AsStdString() );
+    point.mutable_position()->set_x_nm( GetPosition().x );
+    point.mutable_position()->set_y_nm( GetPosition().y );
+    point.mutable_size()->set_value_nm( GetSize() );
+    point.set_layer( ToProtoEnum<PCB_LAYER_ID, kiapi::board::types::BoardLayer>( GetLayer() ) );
+    point.set_locked( IsLocked() ? kiapi::common::types::LockedState::LS_LOCKED
+                                 : kiapi::common::types::LockedState::LS_UNLOCKED );
+
+    aContainer.PackFrom( point );
+}
+
+
+bool PCB_POINT::Deserialize( const google::protobuf::Any &aContainer )
+{
+    kiapi::board::types::BoardPoint point;
+
+    if( !aContainer.UnpackTo( &point ) )
+        return false;
+
+    SetUuidDirect( KIID( point.id().value() ) );
+    SetPosition( VECTOR2I( point.position().x_nm(), point.position().y_nm() ) );
+    SetSize( point.size().value_nm() );
+    SetLayer( FromProtoEnum<PCB_LAYER_ID, kiapi::board::types::BoardLayer>( point.layer() ) );
+    SetLocked( point.locked() == kiapi::common::types::LockedState::LS_LOCKED );
+
+    return true;
 }
 
 
