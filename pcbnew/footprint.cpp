@@ -402,6 +402,15 @@ void FOOTPRINT::Serialize( google::protobuf::Any &aContainer ) const
             jumperGroup->add_pad_names( padName.ToUTF8() );
     }
 
+    for( const FP_UNIT_INFO& unit : GetUnitInfo() )
+    {
+        types::FootprintUnit* unitMsg = def->add_units();
+        unitMsg->set_name( unit.m_unitName.ToUTF8() );
+
+        for( const wxString& pin : unit.m_pins )
+            unitMsg->add_pins( pin.ToUTF8() );
+    }
+
     for( const PCB_FIELD* item : m_fields )
     {
         if( item->IsMandatory() )
@@ -593,6 +602,21 @@ bool FOOTPRINT::Deserialize( const google::protobuf::Any &aContainer )
         if( !group.empty() )
             JumperPadGroups().push_back( std::move( group ) );
     }
+
+    std::vector<FP_UNIT_INFO> unitInfo;
+
+    for( const types::FootprintUnit& unitMsg : footprint.definition().units() )
+    {
+        FP_UNIT_INFO unit;
+        unit.m_unitName = wxString::FromUTF8( unitMsg.name() );
+
+        for( const std::string& pin : unitMsg.pins() )
+            unit.m_pins.emplace_back( wxString::FromUTF8( pin ) );
+
+        unitInfo.push_back( std::move( unit ) );
+    }
+
+    SetUnitInfo( unitInfo );
 
     LSET privateLayers;
 

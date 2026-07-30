@@ -1070,6 +1070,18 @@ message JumperSettings
   repeated JumperGroup groups = 2;
 }
 
+// One unit of the symbol associated with a footprint, mapping that unit to the
+// pins it contains.
+// Since: 11.0.0
+message FootprintUnit
+{
+  // The unit name, for example "A"
+  string name = 1;
+
+  // The pin numbers belonging to this unit
+  repeated string pins = 2;
+}
+
 // A footprint definition (i.e. what would be in a library)
 message Footprint
 {
@@ -1089,6 +1101,11 @@ message Footprint
   repeated google.protobuf.Any items = 11;
 
   JumperSettings jumpers = 12;
+
+  // The unit-to-pin mapping of the symbol associated with this footprint.
+  // Empty if the footprint has no associated multi-unit symbol.
+  // Since: 11.0.0
+  repeated FootprintUnit units = 13;
 }
 
 // An instance of a footprint on a board
