@@ -399,6 +399,15 @@ bool PCB_DIMENSION_BASE::Deserialize( const google::protobuf::Any &aContainer )
     SetTextPositionMode( FromProtoEnum<DIM_TEXT_POSITION>( dimension.text_position() ) );
     SetKeepTextAligned( dimension.keep_text_aligned() );
 
+    // EDA_TEXT::Deserialize() above set the text position, but setting the text attributes
+    // runs ClearRenderCache(), and ours takes that as a cue to Update().  That happened while
+    // the position mode was still the constructor default and the geometry was undeserialized,
+    // so updateText() recomputed the position off a degenerate crossbar and overwrote it.  A
+    // DTP_MANUAL position is only carried by the message -- nothing downstream restores it --
+    // so re-apply it now that the mode is known.  Other modes are recomputed by Update() below
+    // and by the derived class once it has deserialized the geometry.
+    SetTextPos( UnpackVector2( dimension.text().position() ) );
+
     Update();
 
     return true;
