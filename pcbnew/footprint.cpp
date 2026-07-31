@@ -444,6 +444,14 @@ void FOOTPRINT::Serialize( google::protobuf::Any &aContainer ) const
         item->Serialize( *itemMsg );
     }
 
+    // Groups reference their members by UUID and PCB_GROUP::Deserialize resolves those
+    // references as it runs, so they have to come after every item that can be a member.
+    for( const PCB_GROUP* item : Groups() )
+    {
+        google::protobuf::Any* itemMsg = def->add_items();
+        item->Serialize( *itemMsg );
+    }
+
     for( const FP_3DMODEL& model : Models() )
     {
         google::protobuf::Any* itemMsg = def->add_items();

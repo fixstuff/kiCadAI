@@ -79,16 +79,37 @@ bool PCB_GROUP::Deserialize( const google::protobuf::Any &aContainer )
     SetUuidDirect( KIID( group.id().value() ) );
     SetName( wxString( group.name().c_str(), wxConvUTF8 ) );
 
-    BOARD* board = GetBoard();
+    FOOTPRINT* parentFootprint = GetParentFootprint();
+    BOARD*     board = GetBoard();
 
-    if( !board )
+    if( !parentFootprint && !board )
         return false;
 
     for( const kiapi::common::types::KIID& itemId : group.items() )
     {
-        KIID id( itemId.value() );
+        KIID        id( itemId.value() );
+        BOARD_ITEM* item = nullptr;
 
-        if( BOARD_ITEM* item = board->ResolveItem( id, true ) )
+        if( parentFootprint )
+        {
+            // A group inside a footprint groups that footprint's own children, so resolve
+            // against the footprint.  Asking the board would bind to the wrong items: while a
+            // footprint is being deserialized the board still holds the previous copy of it,
+            // whose children carry these same UUIDs and are about to be destroyed.
+            parentFootprint->RunOnChildren(
+                    [&]( BOARD_ITEM* aChild )
+                    {
+                        if( !item && aChild->m_Uuid == id )
+                            item = aChild;
+                    },
+                    RECURSE_MODE::RECURSE );
+        }
+        else
+        {
+            item = board->ResolveItem( id, true );
+        }
+
+        if( item )
             AddItem( item );
     }
 
