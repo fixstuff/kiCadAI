@@ -530,3 +530,64 @@ message InteractiveMoveItems
 
   repeated kiapi.common.types.KIID items = 2;
 }
+
+/*
+ * Placement
+ */
+
+// Moves items that are already on the board.
+//
+// UpdateItems is not a way to move a part.  For a footprint it removes the
+// existing item and rebuilds it from the request (see handleCreateUpdateItems-
+// Internal), so a move costs whatever the serialization round trip does not
+// carry, and the item that comes back is a different object than the one that
+// went in.  A placement instead names an item and only the properties a
+// placement consists of, and applies them to the item where it stands.
+// Nothing else about the item is read, written, or replaced.
+message PlaceItems
+{
+  kiapi.common.types.DocumentSpecifier board = 1;
+
+  repeated ItemPlacement items = 2;
+}
+
+message ItemPlacement
+{
+  kiapi.common.types.KIID id = 1;
+
+  // Where the item ends up.  Unset leaves it where it is.
+  optional kiapi.common.types.Vector2 position = 2;
+
+  // The angle the item ends up at, not a delta.  Unset leaves its rotation
+  // alone.  Footprints only.
+  optional kiapi.common.types.Angle orientation = 3;
+
+  // The copper layer a footprint sits on: BL_F_Cu or BL_B_Cu.  Naming the side
+  // the item ends up on rather than asking for a flip means repeating the side
+  // it is already on does nothing, so a placement can be applied twice without
+  // flipping the part back and forth.  Changing sides mirrors the footprint
+  // across the board, which is not the same as rotating it by 180 degrees.
+  // BL_UNKNOWN leaves the side alone.  Footprints only.
+  kiapi.board.types.BoardLayer side = 4;
+
+  // LS_UNKNOWN leaves the lock state alone.
+  kiapi.common.types.LockedState locked = 5;
+}
+
+message PlaceItemsResponse
+{
+  // The items that moved.
+  repeated kiapi.common.types.KIID placed = 1;
+
+  // Placements that were not applied, and why.  A placement that names no item
+  // on this board, or asks for something the item cannot do, is reported here
+  // rather than passed over in silence.
+  repeated ItemPlacementError errors = 2;
+}
+
+message ItemPlacementError
+{
+  kiapi.common.types.KIID id = 1;
+
+  string error_message = 2;
+}

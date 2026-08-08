@@ -136,6 +136,9 @@ private:
     HANDLER_RESULT<Empty> handleInteractiveMoveItems(
             const HANDLER_CONTEXT<InteractiveMoveItems>& aCtx );
 
+    HANDLER_RESULT<PlaceItemsResponse> handlePlaceItems(
+            const HANDLER_CONTEXT<PlaceItems>& aCtx );
+
     HANDLER_RESULT<commands::SavedDocumentResponse> handleSaveDocumentToString(
             const HANDLER_CONTEXT<commands::SaveDocumentToString>& aCtx );
 

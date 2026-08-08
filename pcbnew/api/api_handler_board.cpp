@@ -80,6 +80,7 @@ API_HANDLER_BOARD::API_HANDLER_BOARD( std::shared_ptr<BOARD_CONTEXT> aContext,
             &API_HANDLER_BOARD::handleExpandTextVariables );
 
     registerHandler<InteractiveMoveItems, Empty>( &API_HANDLER_BOARD::handleInteractiveMoveItems );
+    registerHandler<PlaceItems, PlaceItemsResponse>( &API_HANDLER_BOARD::handlePlaceItems );
 
     registerHandler<SaveDocumentToString, SavedDocumentResponse>(
             &API_HANDLER_BOARD::handleSaveDocumentToString );
@@ -958,6 +959,84 @@ HANDLER_RESULT<Empty> API_HANDLER_BOARD::handleInteractiveMoveItems(
     mgr->PostAPIAction( PCB_ACTIONS::move, commit );
 
     return Empty();
+}
+
+
+HANDLER_RESULT<PlaceItemsResponse> API_HANDLER_BOARD::handlePlaceItems(
+        const HANDLER_CONTEXT<PlaceItems>& aCtx )
+{
+    HANDLER_RESULT<bool> documentValidation = validateDocument( aCtx.Request.board() );
+
+    if( !documentValidation )
+        return tl::unexpected( documentValidation.error() );
+
+    PlaceItemsResponse response;
+    COMMIT*            commit = getCurrentCommit( aCtx.ClientName );
+
+    for( const ItemPlacement& placement : aCtx.Request.items() )
+    {
+        KIID id( placement.id().value() );
+
+        auto reject =
+                [&]( const std::string& aReason )
+                {
+                    ItemPlacementError* err = response.add_errors();
+                    err->mutable_id()->set_value( id.AsStdString() );
+                    err->set_error_message( aReason );
+                };
+
+        std::optional<BOARD_ITEM*> optItem = getItemById( id );
+
+        if( !optItem )
+        {
+            reject( "no item with this UUID exists on the board" );
+            continue;
+        }
+
+        BOARD_ITEM* item = *optItem;
+        FOOTPRINT*  footprint = dynamic_cast<FOOTPRINT*>( item );
+
+        // Orientation and side describe how a part sits on the board, which is
+        // a thing only a footprint has.  Asking for them on a track or a zone
+        // is a mistake in the request, so it is refused before anything moves
+        // rather than half-applied.
+        if( !footprint && ( placement.has_orientation()
+                            || placement.side() != board::types::BoardLayer::BL_UNKNOWN ) )
+        {
+            reject( fmt::format( "{} has no orientation or board side; only a footprint does",
+                                 item->GetClass().ToStdString() ) );
+            continue;
+        }
+
+        commit->Modify( item );
+
+        if( placement.has_position() )
+            item->SetPosition( kiapi::common::UnpackVector2( placement.position() ) );
+
+        // The side is applied before the orientation because flipping a
+        // footprint mirrors its angle as a side effect.  Setting the angle
+        // first would leave the part at whatever the flip made of it.
+        if( footprint && placement.side() != board::types::BoardLayer::BL_UNKNOWN )
+        {
+            PCB_LAYER_ID want = placement.side() == board::types::BoardLayer::BL_B_Cu ? B_Cu : F_Cu;
+
+            if( footprint->GetLayer() != want )
+                footprint->Flip( footprint->GetPosition(), FLIP_DIRECTION::TOP_BOTTOM );
+        }
+
+        if( footprint && placement.has_orientation() )
+            footprint->SetOrientation( EDA_ANGLE( placement.orientation().value_degrees(), DEGREES_T ) );
+
+        if( placement.locked() != types::LockedState::LS_UNKNOWN )
+            item->SetLocked( placement.locked() == types::LockedState::LS_LOCKED );
+
+        response.add_placed()->set_value( id.AsStdString() );
+    }
+
+    if( !m_activeClients.count( aCtx.ClientName ) )
+        pushCurrentCommit( aCtx.ClientName, _( "Placed items via API" ) );
+
+    return response;
 }
 
 
