@@ -51,6 +51,43 @@ message SetNetClasses
 }
 
 
+// Binds nets to netclasses by name pattern.
+//
+// SetNetClasses defines what a netclass is; this says which nets are in it.
+// Without both, a netclass constrains nothing: the design can carry a "POWER"
+// class asking for 0.5 mm track and no net will ever be held to it.
+message NetClassAssignment
+{
+  // A net name, or a wildcard pattern over net names, e.g. "GND" or "/PWR*".
+  // Matching follows the same rules as the netclass panel in the editor.
+  string pattern = 1;
+
+  // The name of the netclass that matching nets belong to.
+  string netclass = 2;
+}
+
+// Returns NetClassAssignmentsResponse
+message GetNetClassAssignments
+{
+}
+
+message NetClassAssignmentsResponse
+{
+  repeated NetClassAssignment assignments = 1;
+}
+
+// Returns NetClassAssignmentsResponse with the resulting assignments
+message SetNetClassAssignments
+{
+  repeated NetClassAssignment assignments = 1;
+
+  // MMM_MERGE adds to the existing pattern assignments, replacing the netclass
+  // of any pattern given here that is already assigned.  MMM_REPLACE clears
+  // the existing assignments first.
+  kiapi.common.types.MapMergeMode merge_mode = 2;
+}
+
+
 message ExpandTextVariables
 {
   kiapi.common.types.DocumentSpecifier document = 1;

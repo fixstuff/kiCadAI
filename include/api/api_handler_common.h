@@ -68,6 +68,12 @@ private:
     HANDLER_RESULT<Empty> handleSetNetClasses(
         const HANDLER_CONTEXT<commands::SetNetClasses>& aCtx );
 
+    HANDLER_RESULT<commands::NetClassAssignmentsResponse> handleGetNetClassAssignments(
+        const HANDLER_CONTEXT<commands::GetNetClassAssignments>& aCtx );
+
+    HANDLER_RESULT<commands::NetClassAssignmentsResponse> handleSetNetClassAssignments(
+        const HANDLER_CONTEXT<commands::SetNetClassAssignments>& aCtx );
+
     HANDLER_RESULT<Empty> handlePing( const HANDLER_CONTEXT<commands::Ping>& aCtx );
 
     HANDLER_RESULT<types::Box2> handleGetTextExtents(

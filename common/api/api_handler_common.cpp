@@ -23,6 +23,7 @@
 
 #include <api/api_handler_common.h>
 #include <build_version.h>
+#include <eda_pattern_match.h>
 #include <eda_shape.h>
 #include <eda_text.h>
 #include <gestfich.h>
@@ -50,6 +51,10 @@ API_HANDLER_COMMON::API_HANDLER_COMMON() :
             &API_HANDLER_COMMON::handleGetKiCadBinaryPath );
     registerHandler<GetNetClasses, NetClassesResponse>( &API_HANDLER_COMMON::handleGetNetClasses );
     registerHandler<SetNetClasses, Empty>( &API_HANDLER_COMMON::handleSetNetClasses );
+    registerHandler<GetNetClassAssignments, NetClassAssignmentsResponse>(
+            &API_HANDLER_COMMON::handleGetNetClassAssignments );
+    registerHandler<SetNetClassAssignments, NetClassAssignmentsResponse>(
+            &API_HANDLER_COMMON::handleSetNetClassAssignments );
     registerHandler<Ping, Empty>( &API_HANDLER_COMMON::handlePing );
     registerHandler<GetTextExtents, types::Box2>( &API_HANDLER_COMMON::handleGetTextExtents );
     registerHandler<GetTextAsShapes, GetTextAsShapesResponse>(
@@ -157,6 +162,77 @@ HANDLER_RESULT<Empty> API_HANDLER_COMMON::handleSetNetClasses(
     netSettings->SetNetclasses( netClasses );
 
     return Empty();
+}
+
+
+HANDLER_RESULT<NetClassAssignmentsResponse> API_HANDLER_COMMON::handleGetNetClassAssignments(
+        const HANDLER_CONTEXT<GetNetClassAssignments>& aCtx )
+{
+    std::shared_ptr<NET_SETTINGS>& netSettings =
+            Pgm().GetSettingsManager().Prj().GetProjectFile().m_NetSettings;
+
+    NetClassAssignmentsResponse reply;
+
+    for( const auto& [matcher, netclass] : netSettings->GetNetclassPatternAssignments() )
+    {
+        NetClassAssignment* assignment = reply.add_assignments();
+        assignment->set_pattern( matcher->GetPattern().ToStdString() );
+        assignment->set_netclass( netclass.ToStdString() );
+    }
+
+    return reply;
+}
+
+
+HANDLER_RESULT<NetClassAssignmentsResponse> API_HANDLER_COMMON::handleSetNetClassAssignments(
+        const HANDLER_CONTEXT<SetNetClassAssignments>& aCtx )
+{
+    std::shared_ptr<NET_SETTINGS>& netSettings =
+            Pgm().GetSettingsManager().Prj().GetProjectFile().m_NetSettings;
+
+    // An assignment naming a class that does not exist would compile into a
+    // pattern that quietly matches nets onto nothing, which reads in the editor
+    // exactly like a working rule that has no effect.  Refuse it instead: the
+    // caller either misspelled the class or has yet to define it.
+    for( const NetClassAssignment& assignment : aCtx.Request.assignments() )
+    {
+        wxString netclass = wxString::FromUTF8( assignment.netclass() );
+
+        if( netclass == wxT( "Default" ) )
+            continue;
+
+        if( !netSettings->GetNetclasses().contains( netclass ) )
+        {
+            ApiResponseStatus e;
+            e.set_status( ApiStatusCode::AS_BAD_REQUEST );
+            e.set_error_message( fmt::format( "no netclass named '{}' exists; define it with "
+                                              "SetNetClasses before assigning nets to it",
+                                              assignment.netclass() ) );
+            return tl::unexpected( e );
+        }
+    }
+
+    if( aCtx.Request.merge_mode() == MapMergeMode::MMM_REPLACE )
+        netSettings->ClearNetclassPatternAssignments();
+
+    for( const NetClassAssignment& assignment : aCtx.Request.assignments() )
+    {
+        netSettings->SetNetclassPatternAssignment( wxString::FromUTF8( assignment.pattern() ),
+                                                   wxString::FromUTF8( assignment.netclass() ) );
+    }
+
+    netSettings->RecomputeEffectiveNetclasses();
+
+    NetClassAssignmentsResponse reply;
+
+    for( const auto& [matcher, netclass] : netSettings->GetNetclassPatternAssignments() )
+    {
+        NetClassAssignment* assignment = reply.add_assignments();
+        assignment->set_pattern( matcher->GetPattern().ToStdString() );
+        assignment->set_netclass( netclass.ToStdString() );
+    }
+
+    return reply;
 }
 
 
