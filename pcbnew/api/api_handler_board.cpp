@@ -1101,7 +1101,160 @@ HANDLER_RESULT<CreateItemsResponse> API_HANDLER_BOARD::handleParseAndCreateItems
     if( !documentValidation )
         return tl::unexpected( documentValidation.error() );
 
+    CLIPBOARD_IO io;
+    io.SetBoard( board() );
+    io.SetReader(
+            [&]() -> wxString
+            {
+                return wxString::FromUTF8( aCtx.Request.contents() );
+            } );
+
+    std::unique_ptr<BOARD_ITEM> parsed( io.Parse() );
+
+    if( !parsed )
+    {
+        ApiResponseStatus e;
+        e.set_status( ApiStatusCode::AS_BAD_REQUEST );
+        e.set_error_message( "could not parse the given contents as a board or a footprint" );
+        return tl::unexpected( e );
+    }
+
+    // The parse yields either a whole board acting as a container, which is what the clipboard
+    // and a .kicad_pcb both look like, or a single footprint, which is what a .kicad_mod is.
+    std::vector<BOARD_ITEM*> items;
+
+    if( parsed->Type() == PCB_T )
+    {
+        BOARD* container = static_cast<BOARD*>( parsed.get() );
+
+        // The nets in the parsed content are the source board's, numbered in its terms.  Map
+        // them onto this board so a track arriving on "GND" joins this board's GND rather than
+        // whatever net happens to hold that number here.
+        container->MapNets( board() );
+
+        for( FOOTPRINT* footprint : container->Footprints() )
+        {
+            footprint->ResolveComponentClassNames( board(),
+                                                   footprint->GetTransientComponentClassNames() );
+            footprint->ClearTransientComponentClassNames();
+        }
+
+        for( BOARD_ITEM* item : container->GetItemSet() )
+        {
+            // Markers are DRC's account of a board, not content of it.
+            if( item->Type() != PCB_MARKER_T )
+                items.push_back( item );
+        }
+
+        // Detaches without deleting; the items belong to this function from here on, and the
+        // now-empty container is deleted with the unique_ptr.
+        container->RemoveAll();
+    }
+    else if( parsed->Type() == PCB_FOOTPRINT_T )
+    {
+        FOOTPRINT* footprint = static_cast<FOOTPRINT*>( parsed.get() );
+
+        footprint->ResolveComponentClassNames( board(),
+                                               footprint->GetTransientComponentClassNames() );
+        footprint->ClearTransientComponentClassNames();
+
+        items.push_back( parsed.release() );
+    }
+    else
+    {
+        ApiResponseStatus e;
+        e.set_status( ApiStatusCode::AS_BAD_REQUEST );
+        e.set_error_message( fmt::format( "parsed contents are a {}, which is not something that "
+                                          "can be added to a board",
+                                          parsed->GetClass().ToStdString() ) );
+        return tl::unexpected( e );
+    }
+
     CreateItemsResponse response;
+    response.mutable_header()->mutable_document()->CopyFrom( aCtx.Request.document() );
+
+    COMMIT* commit = getCurrentCommit( aCtx.ClientName );
+    LSET    enabledLayers = board()->GetEnabledLayers();
+
+    for( BOARD_ITEM* item : items )
+    {
+        ItemCreationResult result;
+        ItemStatus*        status = result.mutable_status();
+
+        // A footprint's own children are left alone whatever layers they use: a library part
+        // does not know which layers this board enables, and stripping them would break the
+        // part for the day the board turns those layers on.  Everything else has to land
+        // somewhere real.
+        if( item->Type() != PCB_FOOTPRINT_T && item->Type() != PCB_GROUP_T
+            && item->Type() != PCB_GENERATOR_T )
+        {
+            LSET allowed = item->GetLayerSet() & enabledLayers;
+            bool validLayers = allowed.any();
+
+            // A via needs both of the layers it spans, so one surviving layer is not enough.
+            if( item->Type() == PCB_VIA_T )
+            {
+                validLayers = validLayers
+                              && static_cast<PCB_VIA*>( item )->HasValidLayerPair(
+                                      board()->GetCopperLayerCount() );
+            }
+
+            if( !validLayers )
+            {
+                // Reported rather than dropped in silence: content quietly vanishing on the way
+                // in is indistinguishable from content that was never in the string.
+                status->set_code( ItemStatusCode::ISC_INVALID_DATA );
+                status->set_error_message(
+                        fmt::format( "{} is on no layer this board has enabled",
+                                     item->GetClass().ToStdString() ) );
+
+                item->Serialize( *result.mutable_item() );
+                response.mutable_created_items()->Add( std::move( result ) );
+
+                delete item;
+                continue;
+            }
+
+            item->SetLayerSet( allowed );
+        }
+
+        // These items are new here whatever identity they carried in the string, and two of
+        // them pasted twice must not collide.
+        item->SetParent( board() );
+        item->ResetUuid();
+        item->RunOnChildren(
+                []( BOARD_ITEM* aChild )
+                {
+                    aChild->ResetUuid();
+                },
+                RECURSE_MODE::RECURSE );
+
+        if( item->Type() == PCB_FOOTPRINT_T )
+        {
+            FOOTPRINT* footprint = static_cast<FOOTPRINT*>( item );
+
+            // The path ties a footprint to the schematic symbol that placed it.  Nothing in a
+            // string of board content came from this schematic, so it has no path to keep.
+            footprint->SetPath( KIID_PATH() );
+
+            // A footprint out of a library has whatever copper layers the library knows about,
+            // which is two.  The parser fixes that up against the board it is reading into, but
+            // a parse from a string has no board, so a plated hole would arrive missing every
+            // inner layer.  Same call the netlist importer makes when it adds a new part.
+            footprint->FixUpPadsForBoard( board() );
+        }
+
+        status->set_code( ItemStatusCode::ISC_OK );
+        item->Serialize( *result.mutable_item() );
+        commit->Add( item );
+
+        response.mutable_created_items()->Add( std::move( result ) );
+    }
+
+    if( !m_activeClients.count( aCtx.ClientName ) )
+        pushCurrentCommit( aCtx.ClientName, _( "Created items via API" ) );
+
+    response.set_status( ItemRequestStatus::IRS_OK );
     return response;
 }
 
