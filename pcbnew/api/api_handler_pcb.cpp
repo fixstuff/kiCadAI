@@ -718,7 +718,16 @@ HANDLER_RESULT<BoardDesignRulesResponse> API_HANDLER_PCB::handleSetBoardDesignRu
     if( !documentValidation )
         return tl::unexpected( documentValidation.error() );
 
-    BOARD_DESIGN_SETTINGS newSettings( board()->GetDesignSettings() );
+    // Copy-constructing BOARD_DESIGN_SETTINGS does not give a scratch copy.  As a
+    // NESTED_SETTINGS the copy takes the original's parent and path, so it registers
+    // itself as a second child of the project file at the same place the real settings
+    // live, reloads itself out of that JSON, and on destruction writes itself back over
+    // it.  Constructing it parentless -- the same "dummy" form the Board Setup panels
+    // use -- and then assigning makes it what it is meant to be here: a bag of values to
+    // validate before they are committed.
+    BOARD_DESIGN_SETTINGS newSettings( nullptr, "dummy" );
+    newSettings = board()->GetDesignSettings();
+
     const kiapi::board::BoardDesignRules& rules = aCtx.Request.rules();
 
     if( rules.has_constraints() )
