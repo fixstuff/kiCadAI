@@ -65,6 +65,19 @@ message BoardEnabledLayersResponse
   repeated kiapi.board.types.BoardLayer layers = 2;
 }
 
+// Returns BoardLayers holding the layers that something is actually drawn on.
+//
+// A board enables a standard set of technical and user layers whether or not
+// anything ever lands on them, so "enabled" is a much longer list than "has
+// anything on it" -- plotting every enabled layer of a simple board yields
+// pages that hold nothing but the board outline.  What counts here is anything
+// a footprint puts on a layer as well as board-level items, because silkscreen,
+// courtyards and fabrication drawings are mostly owned by footprints.
+message GetBoardLayersWithItems
+{
+  kiapi.common.types.DocumentSpecifier board = 1;
+}
+
 // Changes which layers are enabled in the board stackup
 // WARNING: any existing content on layers that are removed by this call is deleted.  This operation cannot be undone.
 // Returns BoardEnabledLayersResponse with the updated layer set.

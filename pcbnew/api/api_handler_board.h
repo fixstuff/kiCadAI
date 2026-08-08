@@ -118,6 +118,9 @@ private:
     HANDLER_RESULT<BoardEnabledLayersResponse> handleGetBoardEnabledLayers(
             const HANDLER_CONTEXT<GetBoardEnabledLayers>& aCtx );
 
+    HANDLER_RESULT<BoardLayers> handleGetBoardLayersWithItems(
+            const HANDLER_CONTEXT<GetBoardLayersWithItems>& aCtx );
+
     HANDLER_RESULT<GraphicsDefaultsResponse> handleGetGraphicsDefaults(
             const HANDLER_CONTEXT<GetGraphicsDefaults>& aCtx );
 

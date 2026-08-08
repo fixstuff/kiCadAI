@@ -28,6 +28,7 @@
 #include <api/api_utils.h>
 #include <board_commit.h>
 #include <board_design_settings.h>
+#include <collectors.h>
 #include <footprint.h>
 #include <kicad_clipboard.h>
 #include <pad.h>
@@ -69,6 +70,8 @@ API_HANDLER_BOARD::API_HANDLER_BOARD( std::shared_ptr<BOARD_CONTEXT> aContext,
     registerHandler<GetBoardStackup, BoardStackupResponse>( &API_HANDLER_BOARD::handleGetStackup );
     registerHandler<GetBoardEnabledLayers, BoardEnabledLayersResponse>(
         &API_HANDLER_BOARD::handleGetBoardEnabledLayers );
+    registerHandler<GetBoardLayersWithItems, BoardLayers>(
+        &API_HANDLER_BOARD::handleGetBoardLayersWithItems );
     registerHandler<GetGraphicsDefaults, GraphicsDefaultsResponse>(
             &API_HANDLER_BOARD::handleGetGraphicsDefaults );
     registerHandler<GetBoundingBox, GetBoundingBoxResponse>( &API_HANDLER_BOARD::handleGetBoundingBox );
@@ -701,6 +704,42 @@ HANDLER_RESULT<BoardEnabledLayersResponse> API_HANDLER_BOARD::handleGetBoardEnab
     enabled |= LSET::AllCuMask( copperLayerCount );
 
     board::PackLayerSet( *response.mutable_layers(), enabled );
+
+    return response;
+}
+
+
+HANDLER_RESULT<BoardLayers> API_HANDLER_BOARD::handleGetBoardLayersWithItems(
+        const HANDLER_CONTEXT<GetBoardLayersWithItems>& aCtx )
+{
+    HANDLER_RESULT<bool> documentValidation = validateDocument( aCtx.Request.board() );
+
+    if( !documentValidation )
+        return tl::unexpected( documentValidation.error() );
+
+    BOARD* board = this->board();
+    LSET   populated;
+
+    // Every item is asked which layers it occupies, footprint children included:
+    // silkscreen, courtyards and fabrication drawings belong to footprints, so a
+    // walk of board-level items alone would call those layers empty.
+    board->Visit(
+            [&]( EDA_ITEM* aItem, void* ) -> INSPECT_RESULT
+            {
+                if( aItem->IsBOARD_ITEM() )
+                    populated |= static_cast<BOARD_ITEM*>( aItem )->GetLayerSet();
+
+                return INSPECT_RESULT::CONTINUE;
+            },
+            nullptr, GENERAL_COLLECTOR::AllBoardItems );
+
+    // A layer the board has switched off cannot be occupied, whatever an item
+    // left behind on it claims, and Rescue is an internal detail the API hides.
+    populated &= board->GetEnabledLayers();
+    populated.reset( Rescue );
+
+    BoardLayers response;
+    board::PackLayerSet( *response.mutable_layers(), populated );
 
     return response;
 }
