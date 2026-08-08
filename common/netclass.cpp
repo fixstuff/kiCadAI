@@ -319,10 +319,10 @@ bool NETCLASS::ContainsNetclassWithName( const wxString& netclass ) const
 
 const wxString NETCLASS::GetHumanReadableName() const
 {
-    if( m_constituents.size() == 1 )
+    // As in GetName(): no constituents means the class stands for itself.  Without
+    // this an API-created class falls past every branch below and comes back empty.
+    if( m_constituents.size() <= 1 )
         return m_Name;
-
-    wxASSERT( m_constituents.size() >= 2 );
 
     wxString name;
 
@@ -353,10 +353,13 @@ const wxString NETCLASS::GetHumanReadableName() const
 
 const wxString NETCLASS::GetName() const
 {
-    if( m_constituents.size() == 1 )
+    // A class with no constituents is named by itself, the same as one whose only
+    // constituent is itself.  Deserialize() leaves the list empty, so every netclass
+    // that arrives over the API is in that state, and the subtraction below would
+    // wrap a size_t to SIZE_MAX and throw out of reserve().  Asking a netclass its
+    // name is not something that should be able to throw.
+    if( m_constituents.size() <= 1 )
         return m_Name;
-
-    wxASSERT( m_constituents.size() >= 2 );
 
     size_t strLen = m_constituents.size() - 1; // Count commas
 
