@@ -479,6 +479,12 @@ COMMON_SETTINGS::COMMON_SETTINGS() :
     m_params.emplace_back( new PARAM<bool>( "api.enable_server",
             &m_Api.enable_server, false ) );
 
+    m_params.emplace_back( new PARAM<bool>( "api.enable_mcp_server",
+            &m_Api.enable_mcp_server, true ) );
+
+    m_params.emplace_back( new PARAM<int>( "api.mcp_port",
+            &m_Api.mcp_port, 8380, 1, 65535 ) );
+
     m_params.emplace_back( new PARAM_LAMBDA<nlohmann::json>( "dialog.controls",
             [&]() -> nlohmann::json
             {

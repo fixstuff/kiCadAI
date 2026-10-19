@@ -39,6 +39,7 @@
 #include <sch_sheet.h>
 #include <sch_sheet_path.h>
 #include <sch_sheet_pin.h>
+#include <lib_symbol.h>
 #include <sch_symbol.h>
 #include <schematic.h>
 #include <project.h>
@@ -827,6 +828,21 @@ HANDLER_RESULT<ItemRequestStatus> API_HANDLER_SCH::handleCreateUpdateItemsIntern
         else
         {
             commit->Modify( existingItem, targetScreen );
+
+            if( existingItem->Type() == SCH_SYMBOL_T && item->Type() == SCH_SYMBOL_T )
+            {
+                // The wire format carries only part of a library symbol (the mandatory fields
+                // and the drawn items), so the symbol rebuilt from it by SCH_SYMBOL::Deserialize
+                // no longer matches the library copy and ERC flags every symbol a client ever
+                // touched.  When the client did not change which library symbol this is, keep
+                // the schematic's own flattened copy and let the swap carry only the instance.
+                SCH_SYMBOL* existing = static_cast<SCH_SYMBOL*>( existingItem );
+                SCH_SYMBOL* incoming = static_cast<SCH_SYMBOL*>( item.get() );
+
+                if( existing->GetLibSymbolRef() && existing->GetLibId() == incoming->GetLibId() )
+                    incoming->SetLibSymbol( new LIB_SYMBOL( *existing->GetLibSymbolRef() ) );
+            }
+
             existingItem->SwapItemData( static_cast<SCH_ITEM*>( item.get() ) );
 
             if( existingItem->Type() == SCH_SYMBOL_T )

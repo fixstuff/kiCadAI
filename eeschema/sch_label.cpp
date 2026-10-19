@@ -1640,7 +1640,6 @@ bool unpackLabel( const LabelProto& aInput, SCH_LABEL_BASE& aLabel )
     using namespace kiapi::schematic;
 
     const_cast<KIID&>( aLabel.m_Uuid ) = KIID( aInput.id().value() );
-    aLabel.SetSpinStyle( FromProtoEnum<SPIN_STYLE::SPIN, types::SchematicLabelSpinStyle>( aInput.spin_style() ) );
     aLabel.SetLocked( aInput.locked() == kiapi::common::types::LockedState::LS_LOCKED );
 
     google::protobuf::Any any;
@@ -1648,6 +1647,12 @@ bool unpackLabel( const LabelProto& aInput, SCH_LABEL_BASE& aLabel )
 
     if( !aLabel.EDA_TEXT::Deserialize( any, schIUScale ) )
         return false;
+
+    // The spin style is the authoritative orientation and must be applied after the text
+    // attributes: those carry the angle and justification the label had when it was
+    // serialized, so applying the spin first let a client's spin_style change be silently
+    // undone by its own echoed text attributes.
+    aLabel.SetSpinStyle( FromProtoEnum<SPIN_STYLE::SPIN, types::SchematicLabelSpinStyle>( aInput.spin_style() ) );
 
     aLabel.SetPosition( kiapi::common::UnpackVector2( aInput.position(), schIUScale ) );
     aLabel.GetFields().clear();

@@ -208,6 +208,10 @@ public:
     {
         wxString python_interpreter;
         bool enable_server;
+
+        /// The in-process Model Context Protocol server (loopback HTTP, /mcp).
+        bool enable_mcp_server;
+        int  mcp_port;
     };
 
     COMMON_SETTINGS();

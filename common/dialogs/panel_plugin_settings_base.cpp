@@ -39,6 +39,55 @@ PANEL_PLUGIN_SETTINGS_BASE::PANEL_PLUGIN_SETTINGS_BASE( wxWindow* parent, wxWind
 
 	bPanelSizer->Add( 0, 15, 0, wxEXPAND, 5 );
 
+	mcpLabel = new wxStaticText( this, wxID_ANY, _("MCP Server"), wxDefaultPosition, wxDefaultSize, 0 );
+	mcpLabel->Wrap( -1 );
+	bPanelSizer->Add( mcpLabel, 0, wxTOP|wxRIGHT|wxLEFT, 13 );
+
+	m_staticline3 = new wxStaticLine( this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLI_HORIZONTAL );
+	bPanelSizer->Add( m_staticline3, 0, wxEXPAND|wxTOP|wxBOTTOM, 2 );
+
+	wxBoxSizer* mcpBox;
+	mcpBox = new wxBoxSizer( wxVERTICAL );
+
+	m_stMcpHelp = new wxStaticText( this, wxID_ANY, _("When the MCP server is enabled, AI assistants running on this computer (such as Claude Code) can drive the open editors through the Model Context Protocol.  It listens on 127.0.0.1 only."), wxDefaultPosition, wxDefaultSize, 0 );
+	m_stMcpHelp->Wrap( -1 );
+	mcpBox->Add( m_stMcpHelp, 0, wxALL, 5 );
+
+	wxBoxSizer* bSizerMcp;
+	bSizerMcp = new wxBoxSizer( wxHORIZONTAL );
+
+	m_cbEnableMcp = new wxCheckBox( this, wxID_ANY, _("Enable MCP server"), wxDefaultPosition, wxDefaultSize, 0 );
+	m_cbEnableMcp->SetToolTip( _("Serve the Model Context Protocol on a loopback port so AI tools on this computer can act on the open editors.") );
+
+	bSizerMcp->Add( m_cbEnableMcp, 0, wxALIGN_CENTER_VERTICAL|wxALL, 5 );
+
+
+	bSizerMcp->Add( 20, 0, 0, wxEXPAND, 5 );
+
+	m_stMcpPort = new wxStaticText( this, wxID_ANY, _("Port:"), wxDefaultPosition, wxDefaultSize, 0 );
+	m_stMcpPort->Wrap( -1 );
+	bSizerMcp->Add( m_stMcpPort, 0, wxALIGN_CENTER_VERTICAL|wxALL, 5 );
+
+	m_spinMcpPort = new wxSpinCtrl( this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 1024, 65535, 8380 );
+	bSizerMcp->Add( m_spinMcpPort, 0, wxALIGN_CENTER_VERTICAL|wxALL, 5 );
+
+
+	mcpBox->Add( bSizerMcp, 0, wxEXPAND, 5 );
+
+	m_stMcpStatus = new wxStaticText( this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0 );
+	m_stMcpStatus->Wrap( -1 );
+	mcpBox->Add( m_stMcpStatus, 0, wxALL, 5 );
+
+	m_stMcpRegister = new wxStaticText( this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0 );
+	m_stMcpRegister->Wrap( -1 );
+	mcpBox->Add( m_stMcpRegister, 0, wxALL, 5 );
+
+
+	bPanelSizer->Add( mcpBox, 0, wxEXPAND|wxALL, 5 );
+
+
+	bPanelSizer->Add( 0, 15, 0, wxEXPAND, 5 );
+
 	pythonLabel = new wxStaticText( this, wxID_ANY, _("Python Interpreter"), wxDefaultPosition, wxDefaultSize, 0 );
 	pythonLabel->Wrap( -1 );
 	bPanelSizer->Add( pythonLabel, 0, wxTOP|wxRIGHT|wxLEFT, 13 );
@@ -85,6 +134,8 @@ PANEL_PLUGIN_SETTINGS_BASE::PANEL_PLUGIN_SETTINGS_BASE( wxWindow* parent, wxWind
 
 	// Connect Events
 	m_cbEnableApi->Connect( wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnEnableApiChecked ), NULL, this );
+	m_cbEnableMcp->Connect( wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnEnableMcpChecked ), NULL, this );
+	m_spinMcpPort->Connect( wxEVT_COMMAND_SPINCTRL_UPDATED, wxSpinEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnMcpPortChanged ), NULL, this );
 	m_pickerPythonInterpreter->Connect( wxEVT_COMMAND_FILEPICKER_CHANGED, wxFileDirPickerEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnPythonInterpreterChanged ), NULL, this );
 	m_btnDetectAutomatically->Connect( wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnBtnDetectAutomaticallyClicked ), NULL, this );
 }
@@ -93,6 +144,8 @@ PANEL_PLUGIN_SETTINGS_BASE::~PANEL_PLUGIN_SETTINGS_BASE()
 {
 	// Disconnect Events
 	m_cbEnableApi->Disconnect( wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnEnableApiChecked ), NULL, this );
+	m_cbEnableMcp->Disconnect( wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnEnableMcpChecked ), NULL, this );
+	m_spinMcpPort->Disconnect( wxEVT_COMMAND_SPINCTRL_UPDATED, wxSpinEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnMcpPortChanged ), NULL, this );
 	m_pickerPythonInterpreter->Disconnect( wxEVT_COMMAND_FILEPICKER_CHANGED, wxFileDirPickerEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnPythonInterpreterChanged ), NULL, this );
 	m_btnDetectAutomatically->Disconnect( wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler( PANEL_PLUGIN_SETTINGS_BASE::OnBtnDetectAutomaticallyClicked ), NULL, this );
 

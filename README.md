@@ -10,6 +10,16 @@ the [contribution guide](https://dev-docs.kicad.org/en/contribute/).
 For general information about KiCad and information about contributing to the documentation and
 libraries, see our [Website](https://kicad.org/) and our [Forum](https://forum.kicad.info/).
 
+## AI control (this fork)
+
+This fork serves the [Model Context Protocol](https://modelcontextprotocol.io) from inside the
+application: an AI assistant on the same computer can drive the open editors through the same
+handlers the IPC API uses, with no gateway process in between.  It listens on
+`http://127.0.0.1:8380/mcp` by default and is configured under Preferences > Plugins.  Three
+built-in tools expose every IPC request type through protobuf's JSON mapping; editors add
+higher-level tools on top.  See
+[Documentation/development/mcp-server.md](Documentation/development/mcp-server.md).
+
 ## Build state
 
 KiCad uses a host of CI resources.

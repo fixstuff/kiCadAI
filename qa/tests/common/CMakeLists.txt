@@ -38,6 +38,7 @@ set( QA_COMMON_SRCS
     test_collector.cpp
     test_color4d.cpp
     test_commit.cpp
+    test_mcp_protocol.cpp
     test_coroutine.cpp
     test_design_block_io.cpp
     test_eda_shape.cpp

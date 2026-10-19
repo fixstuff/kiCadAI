@@ -28,6 +28,7 @@
 #include <api/api_handler.h>
 #include <api/api_utils.h> // traceApi
 #include <api/api_server.h>
+#include <api/mcp_server.h>
 #include <kiid.h>
 #include <kinng.h>
 #include <paths.h>
@@ -52,11 +53,16 @@ wxDEFINE_EVENT( API_REQUEST_EVENT, wxCommandEvent );
 
 KICAD_API_SERVER::KICAD_API_SERVER( bool aAutoStart ) :
         wxEvtHandler(),
+        m_mcp( std::make_unique<KICAD_MCP_SERVER>( *this ) ),
         m_token( KIID().AsStdString() ),
         m_readyToReply( false )
 {
     if( !aAutoStart )
         return;
+
+    // The MCP server does not depend on the IPC socket being enabled: it talks to the same
+    // handlers in-process.
+    StartMcp();
 
     if( !Pgm().GetCommonSettings()->m_Api.enable_server )
     {
@@ -71,6 +77,118 @@ KICAD_API_SERVER::KICAD_API_SERVER( bool aAutoStart ) :
 KICAD_API_SERVER::~KICAD_API_SERVER()
 {
     Stop();
+    m_mcp.reset();
+}
+
+
+bool KICAD_API_SERVER::StartMcp()
+{
+    int  port = KICAD_MCP_SERVER::DEFAULT_PORT;
+    bool enabled = true;
+
+    if( COMMON_SETTINGS* settings = Pgm().GetCommonSettings() )
+    {
+        enabled = settings->m_Api.enable_mcp_server;
+        port = settings->m_Api.mcp_port;
+    }
+
+    // The environment wins over settings, so a script can pin a port (or 0 for off) for one run.
+    if( wxString envPort; wxGetEnv( wxS( "KICAD_MCP_PORT" ), &envPort ) && !envPort.IsEmpty() )
+    {
+        long value = 0;
+
+        if( envPort.ToLong( &value ) )
+        {
+            enabled = value > 0;
+            port = static_cast<int>( value );
+        }
+    }
+
+    if( !enabled )
+    {
+        wxLogTrace( traceApi, "MCP: disabled" );
+        return false;
+    }
+
+    return StartMcp( port );
+}
+
+
+bool KICAD_API_SERVER::StartMcp( int aPort )
+{
+    if( m_mcp->Running() )
+    {
+        if( m_mcp->Port() == aPort )
+            return true;
+
+        m_mcp->Stop();
+    }
+
+    if( !m_mcp->Start( aPort ) )
+    {
+        // Not a dialog: a second KiCad instance losing the port is routine.  The reason is
+        // shown in Preferences > Plugins and in the API trace log.
+        wxLogTrace( traceApi, wxString::Format( "MCP server: %s", m_mcp->LastError() ) );
+        return false;
+    }
+
+    return true;
+}
+
+
+void KICAD_API_SERVER::StopMcp()
+{
+    m_mcp->Stop();
+}
+
+
+std::vector<std::string> KICAD_API_SERVER::HandledTypes() const
+{
+    std::set<std::string> unique;
+
+    for( API_HANDLER* handler : m_handlers )
+    {
+        for( const std::string& type : handler->HandledTypes() )
+            unique.insert( type );
+    }
+
+    return std::vector<std::string>( unique.begin(), unique.end() );
+}
+
+
+ApiResponse KICAD_API_SERVER::Dispatch( ApiRequest& aRequest )
+{
+    API_RESULT result;
+
+    for( API_HANDLER* handler : m_handlers )
+    {
+        result = handler->Handle( aRequest );
+
+        if( result.has_value() )
+            break;
+        else if( result.error().status() != ApiStatusCode::AS_UNHANDLED )
+            break;
+    }
+
+    if( result.has_value() )
+    {
+        result->mutable_header()->set_kicad_token( m_token );
+        return *result;
+    }
+
+    ApiResponse error;
+    error.mutable_status()->CopyFrom( result.error() );
+    error.mutable_header()->set_kicad_token( m_token );
+
+    if( result.error().status() == ApiStatusCode::AS_UNHANDLED )
+    {
+        std::string type = "<unparseable Any>";
+        google::protobuf::Any::ParseAnyTypeUrl( aRequest.message().type_url(), &type );
+        std::string msg = fmt::format( "no handler available for request of type {}", type );
+        error.mutable_status()->set_error_message( msg );
+    }
+
+    return error;
 }
 
 
@@ -267,46 +385,17 @@ void KICAD_API_SERVER::handleApiRequestString( std::string& aRequestString )
         return;
     }
 
-    API_RESULT result;
-
-    for( API_HANDLER* handler : m_handlers )
-    {
-        result = handler->Handle( request );
-
-        if( result.has_value() )
-            break;
-        else if( result.error().status() != ApiStatusCode::AS_UNHANDLED )
-            break;
-    }
+    ApiResponse response = Dispatch( request );
 
     // Note: at the point we call Reply(), we no longer own requestString.
+    m_server->Reply( response.SerializeAsString() );
 
-    if( result.has_value() )
+    if( ADVANCED_CFG::GetCfg().m_EnableAPILogging )
     {
-        result->mutable_header()->set_kicad_token( m_token );
-        m_server->Reply( result->SerializeAsString() );
-
-        if( ADVANCED_CFG::GetCfg().m_EnableAPILogging )
-            log( "Response: " + result->Utf8DebugString() );
-    }
-    else
-    {
-        ApiResponse error;
-        error.mutable_status()->CopyFrom( result.error() );
-        error.mutable_header()->set_kicad_token( m_token );
-
-        if( result.error().status() == ApiStatusCode::AS_UNHANDLED )
-        {
-            std::string type = "<unparseable Any>";
-            google::protobuf::Any::ParseAnyTypeUrl( request.message().type_url(), &type );
-            std::string msg = fmt::format( "no handler available for request of type {}", type );
-            error.mutable_status()->set_error_message( msg );
-        }
-
-        m_server->Reply( error.SerializeAsString() );
-
-        if( ADVANCED_CFG::GetCfg().m_EnableAPILogging )
-            log( "Response (ERROR): " + error.Utf8DebugString() );
+        if( response.status().status() == ApiStatusCode::AS_OK )
+            log( "Response: " + response.Utf8DebugString() );
+        else
+            log( "Response (ERROR): " + response.Utf8DebugString() );
     }
 }
 

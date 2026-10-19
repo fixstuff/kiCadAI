@@ -40,9 +40,12 @@ protected:
     void OnPythonInterpreterChanged( wxFileDirPickerEvent& event ) override;
     void OnBtnDetectAutomaticallyClicked( wxCommandEvent& aEvent ) override;
     void OnEnableApiChecked( wxCommandEvent& aEvent ) override;
+    void OnEnableMcpChecked( wxCommandEvent& aEvent ) override;
+    void OnMcpPortChanged( wxSpinEvent& aEvent ) override;
 
 private:
     void updateApiStatusText();
+    void updateMcpStatusText();
     void validatePythonInterpreter();
 
     bool m_pythonInterpreterValid;

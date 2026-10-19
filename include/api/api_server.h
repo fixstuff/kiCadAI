@@ -25,13 +25,16 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <wx/event.h>
 #include <wx/filename.h>
 
 #include <kicommon.h>
+#include <api/common/envelope.pb.h>
 
 class API_HANDLER;
+class KICAD_MCP_SERVER;
 class KINNG_REQUEST_SERVER;
 class wxEvtHandler;
 
@@ -66,10 +69,38 @@ public:
 
     void DeregisterHandler( API_HANDLER* aHandler );
 
+    /**
+     * Run one request through the registered handlers.  Main thread only.  This is the path
+     * both the IPC socket and the in-process MCP server take; the token check and the wire
+     * logging belong to the socket path and are not done here.
+     */
+    kiapi::common::ApiResponse Dispatch( kiapi::common::ApiRequest& aRequest );
+
+    /// Every request type some registered handler answers right now.
+    std::vector<std::string> HandledTypes() const;
+
     void SetReadyToReply( bool aReady = true )
     {
         m_readyToReply.store( aReady, std::memory_order_release );
     }
+
+    bool ReadyToReply() const { return m_readyToReply.load( std::memory_order_acquire ); }
+
+    /**
+     * The MCP server that shares this server's handlers.  It always exists; whether it listens
+     * is decided by StartMcp() from the user's settings (or KICAD_MCP_PORT in the environment,
+     * 0 meaning off).
+     */
+    KICAD_MCP_SERVER& Mcp() { return *m_mcp; }
+
+    KICAD_MCP_SERVER* McpOrNull() const { return m_mcp.get(); }
+
+    /// Start the MCP server from settings; false when it is turned off or could not bind.
+    bool StartMcp();
+
+    bool StartMcp( int aPort );
+
+    void StopMcp();
 
     void SetSocketPath( const wxString& aSocketPath )
     {
@@ -102,6 +133,8 @@ private:
     void log( const std::string& aOutput );
 
     std::unique_ptr<KINNG_REQUEST_SERVER> m_server;
+
+    std::unique_ptr<KICAD_MCP_SERVER> m_mcp;
 
     std::set<API_HANDLER*> m_handlers;
 

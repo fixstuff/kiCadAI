@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <api/api_handler_sch.h>
 #include <api/api_server.h>
+#include <api/mcp_tools_sch.h>
 #include <base_units.h>
 #include <bitmaps.h>
 #include <confirm.h>
@@ -455,6 +456,9 @@ SCH_EDIT_FRAME::SCH_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
         m_apiHandlerCommon = std::make_unique<API_HANDLER_COMMON>();
         Pgm().GetApiServer().RegisterHandler( m_apiHandlerCommon.get() );
     }
+
+    // The schematic editor's MCP tools live as long as this frame does
+    m_mcpTools = std::make_unique<MCP_TOOLS_SCH>( this );
 
     // Default shutdown reason until a file is loaded
     KIPLATFORM::APP::SetShutdownBlockReason( this, _( "New schematic file is unsaved" ) );
@@ -1248,6 +1252,7 @@ void SCH_EDIT_FRAME::doCloseWindow()
         Kiway().LocalHistory().RemoveAutosaveFiles( Prj().GetProjectPath(), sheetSrcs );
     }
 
+    m_mcpTools.reset();
     Pgm().GetApiServer().DeregisterHandler( m_apiHandler.get() );
     wxTheApp->Unbind( EDA_EVT_PLUGIN_AVAILABILITY_CHANGED, &SCH_EDIT_FRAME::onPluginAvailabilityChanged, this );
 

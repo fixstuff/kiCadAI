@@ -355,6 +355,9 @@ set( KICOMMON_SRCS
     api/api_plugin_manager.cpp
     api/api_server.cpp
     api/api_utils.cpp
+    api/mcp_proto_json.cpp
+    api/mcp_protocol.cpp
+    api/mcp_server.cpp
     api/python_manager.cpp
     api/serializable.cpp
 
@@ -402,6 +405,7 @@ target_link_libraries( kicommon
     kiapi
     kimath
     kinng
+    ${NNG_LIBRARY}
     kiplatform
     nlohmann_json
     nlohmann_json_schema_validator
@@ -490,6 +494,8 @@ target_include_directories( kicommon
         $<TARGET_PROPERTY:kiapi,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:picosha2,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:nlohmann_json_schema_validator,INTERFACE_INCLUDE_DIRECTORIES>
+    PRIVATE
+        ${NNG_INCLUDE_DIR}   # the MCP server uses nng's HTTP server directly
     )
 
 add_dependencies( kicommon pegtl version_header )
@@ -899,6 +905,7 @@ set( COMMON_SRCS
     http_lib/http_lib_settings.cpp
 
     api/api_enums.cpp
+    api/mcp_tools_common.cpp
     )
 
 # This needs to be in the common library until draw_panel_gal is moved to kicommon

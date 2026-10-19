@@ -22,7 +22,10 @@
 #define KICAD_API_HANDLER_H
 
 #include <functional>
+#include <map>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include <fmt/format.h>
 #include <tl/expected.hpp>
@@ -66,6 +69,17 @@ public:
      * @return a response to send to the client, or an appropriate error
      */
     API_RESULT Handle( ApiRequest& aMsg );
+
+    /// The full protobuf type names of the requests this handler answers.
+    std::vector<std::string> HandledTypes() const
+    {
+        std::vector<std::string> types;
+
+        for( const auto& [typeName, handler] : m_handlers )
+            types.push_back( typeName );
+
+        return types;
+    }
 
 protected:
 

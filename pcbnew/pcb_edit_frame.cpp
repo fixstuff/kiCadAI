@@ -47,6 +47,7 @@
 #include <api/api_plugin_manager.h>
 #include <api/api_server.h>
 #include <api/api_utils.h>
+#include <api/mcp_tools_pcb.h>
 #include <geometry/geometry_utils.h>
 #include <bitmaps.h>
 #include <confirm.h>
@@ -531,6 +532,9 @@ PCB_EDIT_FRAME::PCB_EDIT_FRAME( KIWAY* aKiway, wxWindow* aParent ) :
         m_apiHandlerCommon = std::make_unique<API_HANDLER_COMMON>();
         Pgm().GetApiServer().RegisterHandler( m_apiHandlerCommon.get() );
     }
+
+    // The board editor's MCP tools live as long as this frame does
+    m_mcpTools = std::make_unique<MCP_TOOLS_PCB>( this );
 
     GetCanvas()->SwitchBackend( m_canvasType );
     ActivateGalCanvas();
@@ -1585,6 +1589,7 @@ void PCB_EDIT_FRAME::doCloseWindow()
 
     GetCanvas()->StopDrawing();
 
+    m_mcpTools.reset();
     Pgm().GetApiServer().DeregisterHandler( m_apiHandler.get() );
     wxTheApp->Unbind( EDA_EVT_PLUGIN_AVAILABILITY_CHANGED, &PCB_EDIT_FRAME::onPluginAvailabilityChanged, this );
 

@@ -20,6 +20,7 @@
 #include <wx/statline.h>
 #include <wx/checkbox.h>
 #include <wx/sizer.h>
+#include <wx/spinctrl.h>
 #include <wx/filepicker.h>
 #include <wx/button.h>
 #include <wx/bitmap.h>
@@ -41,6 +42,14 @@ class PANEL_PLUGIN_SETTINGS_BASE : public RESETTABLE_PANEL
 		wxStaticLine* m_staticline1;
 		wxStaticText* m_staticText3;
 		wxCheckBox* m_cbEnableApi;
+		wxStaticText* mcpLabel;
+		wxStaticLine* m_staticline3;
+		wxStaticText* m_stMcpHelp;
+		wxCheckBox* m_cbEnableMcp;
+		wxStaticText* m_stMcpPort;
+		wxSpinCtrl* m_spinMcpPort;
+		wxStaticText* m_stMcpStatus;
+		wxStaticText* m_stMcpRegister;
 		wxStaticText* pythonLabel;
 		wxStaticLine* m_staticline2;
 		wxStaticText* m_staticText2;
@@ -50,6 +59,8 @@ class PANEL_PLUGIN_SETTINGS_BASE : public RESETTABLE_PANEL
 
 		// Virtual event handlers, override them in your derived class
 		virtual void OnEnableApiChecked( wxCommandEvent& event ) { event.Skip(); }
+		virtual void OnEnableMcpChecked( wxCommandEvent& event ) { event.Skip(); }
+		virtual void OnMcpPortChanged( wxSpinEvent& event ) { event.Skip(); }
 		virtual void OnPythonInterpreterChanged( wxFileDirPickerEvent& event ) { event.Skip(); }
 		virtual void OnBtnDetectAutomaticallyClicked( wxCommandEvent& event ) { event.Skip(); }
 
