@@ -167,10 +167,20 @@ void NETCLASS::Serialize( google::protobuf::Any &aContainer ) const
     nc.set_name( m_Name.ToUTF8() );
     nc.set_priority( m_Priority );
 
-    nc.set_type( m_constituents.empty() ? project::NCT_EXPLICIT : project::NCT_IMPLICIT );
+    // A class the user defined lists itself as its only constituent (see the constructor); only
+    // a class built from others is implicit.  Testing for an empty list instead reported every
+    // user class as implicit, and Deserialize refuses implicit classes, so a client that read
+    // the classes, changed one and sent it back had its values silently dropped.
+    const bool implicit = m_constituents.size() > 1
+                          || ( m_constituents.size() == 1 && m_constituents.front() != this );
 
-    for( NETCLASS* member : m_constituents )
-        nc.add_constituents( member->GetName() );
+    nc.set_type( implicit ? project::NCT_IMPLICIT : project::NCT_EXPLICIT );
+
+    if( implicit )
+    {
+        for( NETCLASS* member : m_constituents )
+            nc.add_constituents( member->GetName() );
+    }
 
     project::NetClassBoardSettings* board = nc.mutable_board();
 
@@ -239,14 +249,16 @@ bool NETCLASS::Deserialize( const google::protobuf::Any &aContainer )
     if( !aContainer.UnpackTo( &nc ) )
         return false;
 
-    m_Name = wxString::FromUTF8( nc.name() );
-    m_Priority = nc.priority();
-
-    // We don't allow creating implicit classes directly
+    // We don't allow creating implicit classes directly.  Refuse before touching anything, so a
+    // refused request leaves the class as it was.
     if( nc.type() == project::NCT_IMPLICIT )
         return false;
 
-    SetConstituentNetclasses( {} );
+    m_Name = wxString::FromUTF8( nc.name() );
+    m_Priority = nc.priority();
+
+    // An explicit class stands for itself, as one built by the constructor does.
+    SetConstituentNetclasses( { this } );
 
     if( nc.board().has_clearance() )
         m_Clearance = nc.board().clearance().value_nm();

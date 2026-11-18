@@ -135,6 +135,31 @@ HANDLER_RESULT<Empty> API_HANDLER_COMMON::handleSetNetClasses(
     std::shared_ptr<NET_SETTINGS>& netSettings =
             Pgm().GetSettingsManager().Prj().GetProjectFile().m_NetSettings;
 
+    // Check every class before changing any, so a bad request changes nothing.  NETCLASS
+    // refuses implicit (composite) classes, and its refusal used to be ignored here: the call
+    // answered AS_OK while the class kept only its name.
+    for( const auto& ncProto : aCtx.Request.net_classes() )
+    {
+        if( ncProto.name().empty() )
+        {
+            ApiResponseStatus e;
+            e.set_status( ApiStatusCode::AS_BAD_REQUEST );
+            e.set_error_message( "a net class needs a name" );
+            return tl::unexpected( e );
+        }
+
+        if( ncProto.type() == kiapi::common::project::NCT_IMPLICIT )
+        {
+            ApiResponseStatus e;
+            e.set_status( ApiStatusCode::AS_BAD_REQUEST );
+            e.set_error_message( fmt::format( "net class '{}' is marked NCT_IMPLICIT; implicit "
+                                              "classes are built by KiCad from the explicit ones "
+                                              "and cannot be set.  Send it as NCT_EXPLICIT.",
+                                              ncProto.name() ) );
+            return tl::unexpected( e );
+        }
+    }
+
     if( aCtx.Request.merge_mode() == MapMergeMode::MMM_REPLACE )
         netSettings->ClearNetclasses();
 
