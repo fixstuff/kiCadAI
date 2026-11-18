@@ -669,8 +669,24 @@ HANDLER_RESULT<ItemRequestStatus> API_HANDLER_SCH::handleCreateUpdateItemsIntern
         if( *type == SCH_SYMBOL_T )
         {
             kiapi::schematic::types::SchematicSymbolInstance symbol;
-            unpacked = anyItem.UnpackTo( &symbol )
-                       && UnpackSymbol( static_cast<SCH_SYMBOL*>( item.get() ), symbol );
+            unpacked = anyItem.UnpackTo( &symbol );
+
+            // SCH_SYMBOL::Deserialize always rebuilds the symbol from its definition.  Without
+            // one it made a part with an empty lib_id and no body, answered ISC_OK and saved a
+            // broken symbol.  Refuse it instead; an update must also carry the definition.
+            if( unpacked
+                && ( !symbol.has_definition() || symbol.definition().id().entry_name().empty() ) )
+            {
+                status.set_code( ItemStatusCode::ISC_INVALID_DATA );
+                status.set_error_message( "a symbol needs its definition, with a library id "
+                                          "(definition.id); without one KiCad would save a "
+                                          "symbol with no body.  Start from a symbol read with "
+                                          "GetItems, which carries it." );
+                aItemHandler( status, anyItem );
+                continue;
+            }
+
+            unpacked = unpacked && UnpackSymbol( static_cast<SCH_SYMBOL*>( item.get() ), symbol );
         }
         else if( *type == SCH_SHEET_T )
         {
@@ -1231,6 +1247,46 @@ HANDLER_RESULT<types::RunJobResponse> API_HANDLER_SCH::handleRunSchematicJobExpo
 
         if( field.group_by() )
             bomJob.m_fieldsGroupBy.emplace_back( wxString::FromUTF8( field.name() ) );
+    }
+
+    // A request that names no preset and leaves fields or delimiters out gets the defaults
+    // kicad-cli uses (command_sch_export_bom.cpp).  Without them the job wrote a 0-byte file with
+    // no fields, or rows with no delimiters, and still reported JS_SUCCESS.
+    if( bomJob.m_bomPresetName.IsEmpty() )
+    {
+        if( bomJob.m_fieldsOrdered.empty() )
+        {
+            bomJob.m_fieldsOrdered = { wxS( "Reference" ), wxS( "Value" ), wxS( "Footprint" ),
+                                       wxS( "${QUANTITY}" ), wxS( "${DNP}" ) };
+            bomJob.m_fieldsLabels = { wxS( "Refs" ), wxS( "Value" ), wxS( "Footprint" ),
+                                      wxS( "Qty" ), wxS( "DNP" ) };
+        }
+
+        if( bomJob.m_sortField.IsEmpty() )
+            bomJob.m_sortField = wxS( "Reference" );
+    }
+
+    if( bomJob.m_bomFmtPresetName.IsEmpty() )
+    {
+        // An empty string delimiter (no quoting) and an empty range delimiter (list every
+        // reference) are real choices KiCad's own TSV preset makes, and proto3 cannot tell them
+        // from "not sent".  So those two default only when the request sent no format at all.
+        const bool noFormat = bomJob.m_fieldDelimiter.IsEmpty()
+                              && bomJob.m_stringDelimiter.IsEmpty()
+                              && bomJob.m_refDelimiter.IsEmpty()
+                              && bomJob.m_refRangeDelimiter.IsEmpty();
+
+        if( bomJob.m_fieldDelimiter.IsEmpty() )
+            bomJob.m_fieldDelimiter = wxS( "," );
+
+        if( bomJob.m_refDelimiter.IsEmpty() )
+            bomJob.m_refDelimiter = wxS( "," );
+
+        if( noFormat )
+        {
+            bomJob.m_stringDelimiter = wxS( "\"" );
+            bomJob.m_refRangeDelimiter = wxS( "-" );
+        }
     }
 
     bomJob.m_excludeDNP = aCtx.Request.exclude_dnp();
