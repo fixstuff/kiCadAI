@@ -625,8 +625,9 @@ bool KICAD_MCP_SERVER::toolApiList( const json& aArgs, json& aResult, std::strin
     aResult = { { "count", list.size() },
                 { "types", list },
                 { "note", "PCB and schematic command sets appear only while that editor is "
-                          "open; open a document (OpenDocument, or from the KiCad window) to "
-                          "extend the list." } };
+                          "open.  Open the board or schematic from the KiCad window to extend "
+                          "the list: OpenDocument answers AS_UNIMPLEMENTED in the desktop app "
+                          "(only `kicad-cli api-server` implements it)." } };
     return true;
 }
 
