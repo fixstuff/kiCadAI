@@ -36,7 +36,9 @@
 #include <pcb_group.h>
 #include <pcb_track.h>
 #include <layer_ids.h>
+#include <netclass.h>
 #include <project.h>
+#include <project/net_settings.h>
 #include <tool/tool_manager.h>
 #include <tools/pcb_actions.h>
 #include <tools/pcb_selection_tool.h>
@@ -228,6 +230,105 @@ std::optional<EDA_ITEM*> API_HANDLER_BOARD::getItemFromDocument(
 }
 
 
+/**
+ * The net class rules for a track or via's net, resolved now from the project's net settings.
+ *
+ * Not BOARD_CONNECTED_ITEM::GetEffectiveNetClass(): that returns the class cached on the
+ * NETINFO_ITEM, which is Default for a net first named in this very request and is not
+ * refreshed after SetNetClasses / SetNetClassAssignments.
+ */
+static const NETCLASS* resolveNetClass( const BOARD_CONNECTED_ITEM* aItem, BOARD* aBoard )
+{
+    const BOARD_DESIGN_SETTINGS& bds = aBoard->GetDesignSettings();
+
+    if( !bds.m_NetSettings )
+        return nullptr;
+
+    if( aItem->GetNetCode() > 0 )
+        return bds.m_NetSettings->GetEffectiveNetClass( aItem->GetNetname() ).get();
+
+    return bds.m_NetSettings->GetDefaultNetclass().get();
+}
+
+
+/**
+ * Pick a size from the item's net class, then the Default class, then a board-level fallback.
+ */
+static int netClassValue( const NETCLASS* aNetclass, BOARD* aBoard,
+                          std::optional<int> ( NETCLASS::*aGetter )() const, int aFallback )
+{
+    const BOARD_DESIGN_SETTINGS& bds = aBoard->GetDesignSettings();
+    const NETCLASS* defaultClass = bds.m_NetSettings ? bds.m_NetSettings->GetDefaultNetclass().get()
+                                                     : nullptr;
+
+    for( const NETCLASS* nc : { aNetclass, defaultClass } )
+    {
+        if( nc )
+        {
+            std::optional<int> value = ( nc->*aGetter )();
+
+            if( value && *value > 0 )
+                return *value;
+        }
+    }
+
+    return aFallback;
+}
+
+
+/**
+ * Give a track or arc with no width the width its net class asks for.  Same defect as the via
+ * below: a Track message without a width was saved as a zero-width track with ISC_OK.
+ */
+static void fillMissingTrackWidth( PCB_TRACK* aTrack, BOARD* aBoard )
+{
+    if( aTrack->Type() == PCB_VIA_T || aTrack->GetWidth() > 0 )
+        return;
+
+    aTrack->SetWidth( netClassValue( resolveNetClass( aTrack, aBoard ), aBoard,
+                                     &NETCLASS::GetTrackWidthOpt,
+                                     aBoard->GetDesignSettings().GetCurrentTrackWidth() ) );
+}
+
+
+/**
+ * Give a via the size its net class asks for when the request left the size or drill out.
+ *
+ * A Via message with only a position and a net deserializes to a zero diameter and a zero
+ * drill, which the board accepts and saves as a hole that cannot be made.  The interactive via
+ * tool takes these values from the net class, so an API client that says nothing gets the same.
+ */
+static void fillMissingViaSize( PCB_VIA* aVia, BOARD* aBoard )
+{
+    const bool needSize = aVia->GetWidth( F_Cu ) <= 0;
+    const bool needDrill = aVia->GetDrill() <= 0;
+
+    if( !needSize && !needDrill )
+        return;
+
+    const BOARD_DESIGN_SETTINGS& bds = aBoard->GetDesignSettings();
+    const NETCLASS* netclass = resolveNetClass( aVia, aBoard );
+    const bool micro = aVia->GetViaType() == VIATYPE::MICROVIA;
+
+    auto pick = [&]( std::optional<int> ( NETCLASS::*aGetter )() const, int aFallback )
+    {
+        return netClassValue( netclass, aBoard, aGetter, aFallback );
+    };
+
+    if( needSize )
+    {
+        aVia->SetWidth( micro ? pick( &NETCLASS::GetuViaDiameterOpt, bds.m_MicroViasMinSize )
+                              : pick( &NETCLASS::GetViaDiameterOpt, bds.GetCurrentViaSize() ) );
+    }
+
+    if( needDrill )
+    {
+        aVia->SetDrill( micro ? pick( &NETCLASS::GetuViaDrillOpt, bds.m_MicroViasMinDrill )
+                              : pick( &NETCLASS::GetViaDrillOpt, bds.GetCurrentViaDrill() ) );
+    }
+}
+
+
 HANDLER_RESULT<ItemRequestStatus> API_HANDLER_BOARD::handleCreateUpdateItemsInternal( bool aCreate,
         const std::string& aClientName,
         const types::ItemHeader &aHeader,
@@ -361,6 +462,35 @@ HANDLER_RESULT<ItemRequestStatus> API_HANDLER_BOARD::handleCreateUpdateItemsInte
             aItemHandler( status, anyItem );
             continue;
         }
+
+        // A request that leaves a track width or via size out would otherwise save it as zero.
+        // An update keeps the item's current values; anything still missing (and every create)
+        // gets the net class's, as the interactive tools do.
+        if( !aCreate )
+        {
+            PCB_VIA* newVia = dynamic_cast<PCB_VIA*>( item.get() );
+            PCB_VIA* oldVia = dynamic_cast<PCB_VIA*>( *optItem );
+            PCB_TRACK* newTrack = dynamic_cast<PCB_TRACK*>( item.get() );
+            PCB_TRACK* oldTrack = dynamic_cast<PCB_TRACK*>( *optItem );
+
+            if( newVia && oldVia )
+            {
+                if( newVia->GetWidth( F_Cu ) <= 0 )
+                    newVia->SetWidth( oldVia->GetWidth( F_Cu ) );
+
+                if( newVia->GetDrill() <= 0 )
+                    newVia->SetDrill( oldVia->GetDrill() );
+            }
+            else if( !newVia && newTrack && oldTrack && newTrack->GetWidth() <= 0 )
+            {
+                newTrack->SetWidth( oldTrack->GetWidth() );
+            }
+        }
+
+        if( PCB_VIA* via = dynamic_cast<PCB_VIA*>( item.get() ) )
+            fillMissingViaSize( via, board );
+        else if( PCB_TRACK* track = dynamic_cast<PCB_TRACK*>( item.get() ) )
+            fillMissingTrackWidth( track, board );
 
         status.set_code( ItemStatusCode::ISC_OK );
         google::protobuf::Any newItem;
