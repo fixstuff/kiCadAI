@@ -5,10 +5,9 @@ running application, so an AI assistant on the same computer (Claude Code, or an
 speaks MCP over HTTP) can act on the open editors: read and write board items, run DRC and
 exports, and so on, through the same handlers KiCad's IPC API uses.
 
-It replaces the separate Go gateway (`kicadAI-gateway`) that used to sit between an MCP client
-and the IPC socket.  There is no second process to start, no socket path to find, and no
-generated bindings to keep in step with the `.proto` files: the server reads the protobuf
-descriptors linked into KiCad itself.
+There is no second process to start, no socket path to find, and no generated bindings to keep
+in step with the `.proto` files: the server reads the protobuf descriptors linked into KiCad
+itself.
 
 ## Turning it on
 
@@ -38,7 +37,7 @@ on its own) fails to bind and says so in the log, and keeps working without MCP.
 
 ## Tools
 
-Three built-in tools expose the whole IPC API, with no per-request code:
+Four built-in tools expose the whole IPC API, with no per-request code:
 
 | Tool | What it does |
 | --- | --- |
@@ -72,12 +71,10 @@ reference designator so a model never has to think in nanometres or UUIDs:
 | `kicad_sch_erc` | " | Run ERC on the live schematic, update the markers, summarize. |
 | `kicad_sch_search_symbols` | " | Substring search over the project's symbol libraries, or the library list. |
 
-Everything else the retired Go gateway offered (nets, netclasses, design rules, layers,
-origin, tracks, vias, outline shapes, exports, netlist import, creating and editing items in
-both editors) is reachable through `kicad_api_call`, since those were one-to-one wrappers of
-IPC requests.  The gateway's Go lattice autorouter and its DRC-driven repair loop were not
-ported: they are not on the "AI builds, a person places and routes" path this fork serves.
-They still run from the gateway repository against the IPC socket if ever needed.
+Everything else the IPC API offers (nets, netclasses, design rules, layers, origin, tracks,
+vias, outline shapes, exports, netlist import, creating and editing items in both editors) is
+reachable through `kicad_api_call`.  There is no autorouter: this fork serves an "AI builds, a
+person places and routes" workflow.
 
 The implementation lives in `pcbnew/api/mcp_tools_pcb.cpp` and `eeschema/api/mcp_tools_sch.cpp`,
 with shared helpers (PNG encoding, canvas capture, report summarizing) in
