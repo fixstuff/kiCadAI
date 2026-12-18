@@ -1,5 +1,9 @@
 # KiCad with a built-in MCP server
 
+> **Shared as-is.** This is published so the work stays available to anyone who
+> finds it useful. It is not actively maintained: issues and pull requests may go
+> unanswered, and it comes with no warranty (see the license).
+
 A fork of [KiCad](https://gitlab.com/kicad/code/kicad) that adds a
 [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server so AI
 assistants can drive it. The server runs inside the KiCad process. An MCP client
