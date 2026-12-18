@@ -156,6 +156,10 @@ Turn it off in Preferences when you do not want it.
 - `qa/tests/mcp/e2e.py`: drives a running KiCad over the real protocol. Uses only the Python standard library.
 - `qa/tests/mcp/api_fixes.py`: regression checks for the fixes on this branch. It writes to and saves the open documents, so it refuses to run without `ALLOW_WRITES=1`; use a scratch copy of a project (its header gives the commands).
 
+## Authors
+
+The AI-control work in this fork is by James Belcher ([fixstuff](https://github.com/fixstuff)), with Claude (Anthropic).
+
 ## License
 
 The same license as upstream KiCad: GPL-3.0-or-later, with some third-party
