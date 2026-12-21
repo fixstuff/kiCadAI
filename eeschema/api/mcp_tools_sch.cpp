@@ -38,6 +38,10 @@
 #include <sch_marker.h>
 #include <sch_screen.h>
 #include <sch_sheet_path.h>
+#include <lib_id.h>
+#include <lib_symbol.h>
+#include <sch_commit.h>
+#include <sch_pin.h>
 #include <sch_symbol.h>
 #include <schematic.h>
 #include <view/view.h>
@@ -92,6 +96,29 @@ MCP_TOOLS_SCH::MCP_TOOLS_SCH( SCH_EDIT_FRAME* aFrame ) :
                { "library", { { "type", "string" }, { "description", "restrict to one library nickname" } } },
                { "limit", { { "type", "integer" }, { "description", "default 50" } } } } } },
          [this]( const json& a, json& r, std::string& e ) { return searchSymbols( a, r, e ); } );
+
+    add( "kicad_sch_place_symbol",
+         "Place a real library symbol (with full graphics and pins) onto the current schematic "
+         "sheet at (x_mm, y_mm) in one undoable step, and return its UUID and exact pin positions "
+         "in mm for wiring.",
+         { { "type", "object" },
+           { "required", { "lib_id", "x_mm", "y_mm" } },
+           { "properties",
+             { { "lib_id", { { "type", "string" }, { "description", "Library:SymbolName, e.g. 'Device:R' or 'power:+5V'" } } },
+               { "x_mm", { { "type", "number" } } },
+               { "y_mm", { { "type", "number" } } },
+               { "reference", { { "type", "string" }, { "description", "Reference designator, e.g. 'R1' or '#PWR01'" } } },
+               { "value", { { "type", "string" }, { "description", "Symbol value, e.g. '330'" } } },
+               { "footprint", { { "type", "string" } } },
+               { "orientation_deg", { { "type", "integer" }, { "enum", { 0, 90, 180, 270 } }, { "description", "Rotation in degrees (0, 90, 180, 270)" } } },
+               { "mirror", { { "type", "string" }, { "enum", { "none", "x", "y" } } } },
+               { "unit", { { "type", "integer" }, { "description", "1-based symbol unit, default 1" } } } } } },
+         [this]( const json& a, json& r, std::string& e ) { return placeSymbol( a, r, e ); } );
+
+    add( "kicad_sch_clear",
+         "Clear all items on the current schematic sheet in one undoable step.",
+         { { "type", "object" }, { "properties", json::object() } },
+         [this]( const json& a, json& r, std::string& e ) { return clearSheet( a, r, e ); } );
 }
 
 
@@ -349,5 +376,174 @@ bool MCP_TOOLS_SCH::searchSymbols( const json& aArgs, json& aResult, std::string
     else
         aResult = { { "symbols", matches }, { "count", matches.size() }, { "truncated", truncated } };
 
+    return true;
+}
+
+
+bool MCP_TOOLS_SCH::placeSymbol( const json& aArgs, json& aResult, std::string& aError )
+{
+    SCHEMATIC& schematic = m_frame->Schematic();
+
+    if( !schematic.IsValid() )
+    {
+        aError = "no schematic is open";
+        return false;
+    }
+
+    std::string libIdStr = aArgs.value( "lib_id", std::string() );
+
+    if( libIdStr.empty() || !aArgs.contains( "x_mm" ) || !aArgs.contains( "y_mm" ) )
+    {
+        aError = "lib_id, x_mm, and y_mm are required";
+        return false;
+    }
+
+    LIB_ID libId;
+
+    if( libId.Parse( UTF8( libIdStr ) ) >= 0 || !libId.IsValid() )
+    {
+        aError = "invalid lib_id (expected 'Library:SymbolName'): " + libIdStr;
+        return false;
+    }
+
+    if( SYMBOL_LIBRARY_ADAPTER* adapter = PROJECT_SCH::SymbolLibAdapter( &m_frame->Prj() ) )
+    {
+        adapter->AsyncLoad();
+        adapter->BlockUntilLoaded();
+    }
+
+    LIB_SYMBOL* libSymbol = m_frame->GetLibSymbol( libId, false, false );
+
+    if( !libSymbol )
+    {
+        aError = "symbol not found in configured libraries: " + libIdStr;
+        return false;
+    }
+
+    SCH_SHEET_PATH& sheet = m_frame->GetCurrentSheet();
+    SCH_SCREEN*     screen = m_frame->GetScreen();
+
+    if( !screen )
+    {
+        aError = "no active schematic screen";
+        return false;
+    }
+
+    double xMm = aArgs["x_mm"].get<double>();
+    double yMm = aArgs["y_mm"].get<double>();
+    int    unit = std::max( 1, aArgs.value( "unit", 1 ) );
+    int    orientDeg = aArgs.value( "orientation_deg", 0 );
+    std::string mirror = aArgs.value( "mirror", std::string( "none" ) );
+
+    VECTOR2I pos( schIUScale.mmToIU( xMm ), schIUScale.mmToIU( yMm ) );
+    SCH_SYMBOL* symbol = new SCH_SYMBOL( *libSymbol, libId, &sheet, unit, 0, pos, &schematic );
+
+    int orient = SYM_ORIENT_0;
+
+    switch( ( ( orientDeg % 360 ) + 360 ) % 360 )
+    {
+    case 90:  orient = SYM_ORIENT_90;  break;
+    case 180: orient = SYM_ORIENT_180; break;
+    case 270: orient = SYM_ORIENT_270; break;
+    default:  orient = SYM_ORIENT_0;   break;
+    }
+
+    if( mirror == "x" )
+        orient |= SYM_MIRROR_X;
+    else if( mirror == "y" )
+        orient |= SYM_MIRROR_Y;
+
+    symbol->SetOrientation( orient );
+
+    if( aArgs.contains( "reference" ) && aArgs["reference"].is_string() )
+    {
+        std::string ref = aArgs["reference"].get<std::string>();
+
+        if( !ref.empty() )
+            symbol->SetRef( &sheet, wxString::FromUTF8( ref ) );
+    }
+
+    if( aArgs.contains( "value" ) && aArgs["value"].is_string() )
+    {
+        std::string val = aArgs["value"].get<std::string>();
+
+        if( !val.empty() )
+            symbol->SetValueFieldText( wxString::FromUTF8( val ), &sheet );
+    }
+
+    if( aArgs.contains( "footprint" ) && aArgs["footprint"].is_string() )
+    {
+        std::string fp = aArgs["footprint"].get<std::string>();
+        symbol->SetFootprintFieldText( wxString::FromUTF8( fp ) );
+    }
+
+    m_frame->AddToScreen( symbol, screen );
+
+    SCH_COMMIT commit( m_frame );
+    commit.Added( symbol, screen );
+    commit.Push( _( "Place Symbol via MCP" ) );
+
+    m_frame->GetCanvas()->Refresh();
+
+    json pins = json::array();
+
+    for( const SCH_PIN* pin : symbol->GetPins( &sheet ) )
+    {
+        VECTOR2I ppos = pin->GetLibPin() ? symbol->GetPinPhysicalPosition( pin->GetLibPin() )
+                                         : pin->GetPosition();
+        pins.push_back( { { "number", pin->GetNumber().ToStdString() },
+                          { "name", pin->GetName().ToStdString() },
+                          { "x_mm", mm( ppos.x ) },
+                          { "y_mm", mm( ppos.y ) } } );
+    }
+
+    aResult = { { "uuid", symbol->m_Uuid.AsStdString() },
+                { "lib_id", symbol->GetLibId().GetUniStringLibId().ToStdString() },
+                { "reference", symbol->GetRef( &sheet, true ).ToStdString() },
+                { "value", symbol->GetValue( true, &sheet, false ).ToStdString() },
+                { "footprint", symbol->GetFootprintFieldText( true, &sheet, false ).ToStdString() },
+                { "power", symbol->IsPower() },
+                { "x_mm", mm( symbol->GetPosition().x ) },
+                { "y_mm", mm( symbol->GetPosition().y ) },
+                { "pins", pins } };
+    return true;
+}
+
+
+bool MCP_TOOLS_SCH::clearSheet( const json& aArgs, json& aResult, std::string& aError )
+{
+    SCHEMATIC& schematic = m_frame->Schematic();
+
+    if( !schematic.IsValid() )
+    {
+        aError = "no schematic is open";
+        return false;
+    }
+
+    SCH_SCREEN* screen = m_frame->GetScreen();
+
+    if( !screen )
+    {
+        aError = "no active schematic screen";
+        return false;
+    }
+
+    std::vector<SCH_ITEM*> toRemove;
+
+    for( SCH_ITEM* item : screen->Items() )
+    {
+        if( item->Type() != SCH_MARKER_T )
+            toRemove.push_back( item );
+    }
+
+    SCH_COMMIT commit( m_frame );
+
+    for( SCH_ITEM* item : toRemove )
+        commit.Remove( item, screen );
+
+    commit.Push( _( "Clear Sheet via MCP" ) );
+    m_frame->GetCanvas()->Refresh();
+
+    aResult = { { "removed", toRemove.size() } };
     return true;
 }

@@ -54,6 +54,8 @@ private:
     bool symbols( const json& aArgs, json& aResult, std::string& aError );
     bool runErc( const json& aArgs, json& aResult, std::string& aError );
     bool searchSymbols( const json& aArgs, json& aResult, std::string& aError );
+    bool placeSymbol( const json& aArgs, json& aResult, std::string& aError );
+    bool clearSheet( const json& aArgs, json& aResult, std::string& aError );
 
     SCH_EDIT_FRAME*          m_frame;
     std::vector<std::string> m_names;

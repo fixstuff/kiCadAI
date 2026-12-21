@@ -70,6 +70,8 @@ reference designator so a model never has to think in nanometres or UUIDs:
 | `kicad_sch_symbols` | " | Every symbol across the hierarchy: sheet, reference, value, footprint, lib id, unit, position. |
 | `kicad_sch_erc` | " | Run ERC on the live schematic, update the markers, summarize. |
 | `kicad_sch_search_symbols` | " | Substring search over the project's symbol libraries, or the library list. |
+| `kicad_sch_place_symbol` | " | Place a real library symbol (graphics + pins) at `(x_mm, y_mm)` in one undoable commit and return its exact pin coordinates. |
+| `kicad_sch_clear` | " | Clear all items on the current schematic sheet in one undoable commit. |
 
 Everything else the IPC API offers (nets, netclasses, design rules, layers, origin, tracks,
 vias, outline shapes, exports, netlist import, creating and editing items in both editors) is

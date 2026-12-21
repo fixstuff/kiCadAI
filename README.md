@@ -49,6 +49,8 @@ only while a schematic editor is open.
 - `kicad_sch_symbols`: every symbol across the hierarchy, with sheet, reference, value, footprint and position.
 - `kicad_sch_erc`: run ERC on the live schematic and update the markers. Returns a summary.
 - `kicad_sch_search_symbols`: search the project's symbol libraries.
+- `kicad_sch_place_symbol`: place a real library symbol (with full graphics and pins) onto the current sheet in mm and return its pin coordinates.
+- `kicad_sch_clear`: clear all items on the current schematic sheet in one undoable step.
 
 Tool results that carry a picture come back as MCP image content, so the
 client sees the image itself instead of a block of base64.

@@ -20,6 +20,9 @@
 #include <api/mcp_tools_common.h>
 
 #include <algorithm>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -149,8 +152,14 @@ bool MCP_TOOLS::ReadJsonFile( const std::string& aPath, json& aJson, std::string
 
 std::string MCP_TOOLS::TempReportPath( const std::string& aStem, const std::string& aExtension )
 {
-    wxFileName path( wxFileName::GetTempDir(),
-                     wxString::Format( wxS( "kicad-mcp-%s-%lu" ), aStem, ::wxGetProcessId() ) );
+#ifndef _WIN32
+    wxString base = wxString::Format( wxS( "kicad-mcp-%s-%lu-%lu" ), aStem,
+                                      static_cast<unsigned long>( ::geteuid() ),
+                                      ::wxGetProcessId() );
+#else
+    wxString base = wxString::Format( wxS( "kicad-mcp-%s-%lu" ), aStem, ::wxGetProcessId() );
+#endif
+    wxFileName path( wxFileName::GetTempDir(), base );
     path.SetExt( aExtension );
     return path.GetFullPath().ToStdString();
 }
