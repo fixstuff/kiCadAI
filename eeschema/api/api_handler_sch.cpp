@@ -42,7 +42,9 @@
 #include <lib_symbol.h>
 #include <sch_symbol.h>
 #include <schematic.h>
+#include <libraries/symbol_library_adapter.h>
 #include <project.h>
+#include <project_sch.h>
 #include <wildcards_and_files_ext.h>
 #include <wx/filename.h>
 
@@ -686,7 +688,39 @@ HANDLER_RESULT<ItemRequestStatus> API_HANDLER_SCH::handleCreateUpdateItemsIntern
                 continue;
             }
 
-            unpacked = unpacked && UnpackSymbol( static_cast<SCH_SYMBOL*>( item.get() ), symbol );
+            SCH_SYMBOL* schSym = static_cast<SCH_SYMBOL*>( item.get() );
+            unpacked = unpacked && UnpackSymbol( schSym, symbol );
+
+            // If the caller supplied definition.id without inline graphic/pin items on CreateItems,
+            // resolve the real symbol from the project's symbol libraries instead of saving a
+            // body-less hollow shell with zero pins.
+            if( unpacked && aCreate && symbol.definition().items_size() == 0 )
+            {
+                LIB_SYMBOL* libSym = nullptr;
+
+                if( SYMBOL_LIBRARY_ADAPTER* adapter = PROJECT_SCH::SymbolLibAdapter( &project() ) )
+                {
+                    adapter->AsyncLoad();
+                    adapter->BlockUntilLoaded();
+                    libSym = adapter->LoadSymbol( schSym->GetLibId() );
+                }
+
+                if( !libSym )
+                {
+                    status.set_code( ItemStatusCode::ISC_INVALID_DATA );
+                    status.set_error_message( fmt::format(
+                            "symbol '{}' was not found in the configured symbol libraries and "
+                            "definition.items was empty; check the lib_id with "
+                            "kicad_sch_search_symbols or place it with kicad_sch_place_symbol.",
+                            schSym->GetLibId().GetUniStringLibId().ToStdString() ) );
+                    aItemHandler( status, anyItem );
+                    continue;
+                }
+
+                std::unique_ptr<LIB_SYMBOL> flat = libSym->Flatten();
+                flat->SetParent();
+                schSym->SetLibSymbol( flat.release() );
+            }
         }
         else if( *type == SCH_SHEET_T )
         {

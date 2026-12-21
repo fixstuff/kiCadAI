@@ -187,6 +187,8 @@ def main():
     # Schematic-level steps when a schematic editor is open
     schs = (status_result or {}).get("open_documents", {}).get("schematic", [])
     if schs:
+        report({"kicad_sch_place_symbol", "kicad_sch_clear"} <= set(tools),
+               "tools/list has schematic placement & clear tools", str(sorted(tools)))
         syms, error = call("kicad_sch_symbols")
         report(syms is not None and "sheets" in syms, "kicad_sch_symbols", error)
         if syms:
