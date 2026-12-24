@@ -75,8 +75,9 @@ reference designator so a model never has to think in nanometres or UUIDs:
 
 Everything else the IPC API offers (nets, netclasses, design rules, layers, origin, tracks,
 vias, outline shapes, exports, netlist import, creating and editing items in both editors) is
-reachable through `kicad_api_call`.  There is no autorouter: this fork serves an "AI builds, a
-person places and routes" workflow.
+reachable through `kicad_api_call`.  There is no built-in autorouter: this fork serves an "AI
+builds, a person places and routes" workflow.  To route a saved board file automatically, use the
+separate [kicadAI-router](https://github.com/fixstuff/kicadAI-router).
 
 The implementation lives in `pcbnew/api/mcp_tools_pcb.cpp` and `eeschema/api/mcp_tools_sch.cpp`,
 with shared helpers (PNG encoding, canvas capture, report summarizing) in
